@@ -29,7 +29,7 @@ const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null)
 
 // Trae 的信用窗口同一条 `runsOutAt` 只汇报最早一笔；客户端的用量明细里
 // 还能看到最近几笔。把原始响应里的包列表压成页面要用的批次。
-function traExpiringSoon(q) {
+function traExpiringBatches(q) {
   const packs = q?.user_entitlement_pack_list
   if (!Array.isArray(packs)) return []
   const now = Date.now()
@@ -47,7 +47,7 @@ function traExpiringSoon(q) {
       unit: "credits",
     })
   }
-  return rows.sort((a, b) => a.at.localeCompare(b.at)).slice(0, 3)
+  return rows.sort((a, b) => a.at.localeCompare(b.at))
 }
 
 // Magpie's Trae plugin keeps the signed-in account in plugin-auth.json. The
@@ -116,7 +116,7 @@ async function readTraeExpiringSoon() {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })
   if (!res.ok) return []
-  return traExpiringSoon(await res.json())
+  return traExpiringBatches(await res.json())
 }
 
 let workbuddyHelpersPromise = null
