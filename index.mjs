@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto"
 import { readFile, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = join(HERE, "page")
@@ -22,13 +22,14 @@ const TRAE_APP_ID = "6eefa01c-1036-4c7e-9ca5-d891f63bfcd8"
 const TRAE_CLIENT_VERSION = "0.1.69"
 const TRAE_CLIENT_VERSION_CODE = "20260917"
 const TRAE_DEVICE_BRAND = "ASUS TUF Gaming A15 FA507RM_FA507RM"
+const WORKBUDDY_PACKAGE = "@magpie-community/opencode-workbuddy-auth"
 
 const str = (v) => (typeof v === "string" ? v : "")
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null)
 
 // Trae 的信用窗口同一条 `runsOutAt` 只汇报最早一笔；客户端的用量明细里
 // 还能看到最近几笔。把原始响应里的包列表压成页面要用的批次。
-function traExpiringSoon(q) {
+function traExpiringBatches(q) {
   const packs = q?.user_entitlement_pack_list
   if (!Array.isArray(packs)) return []
   const now = Date.now()
@@ -46,31 +47,42 @@ function traExpiringSoon(q) {
       unit: "credits",
     })
   }
-  return rows.sort((a, b) => a.at.localeCompare(b.at)).slice(0, 3)
+  return rows.sort((a, b) => a.at.localeCompare(b.at))
 }
 
 // Magpie's Trae plugin keeps the signed-in account in plugin-auth.json. The
 // gateway's quota card only carries the earliest batch, so this reads the
 // same credits page as the Trae client for the three batches it lists.
+function magpieConfigDirs() {
+  const dirs = []
+  if (process.env.MAGPIE_CONFIG_HOME) dirs.push(process.env.MAGPIE_CONFIG_HOME)
+  if (process.env.XDG_CONFIG_HOME) dirs.push(join(process.env.XDG_CONFIG_HOME, "magpie"))
+  dirs.push(join(homedir(), ".config", "magpie"))
+  if (process.env.APPDATA) dirs.push(join(process.env.APPDATA, "magpie"))
+  return [...new Set(dirs)]
+}
+
 function traeAuthPaths() {
-  const paths = []
-  if (process.env.MAGPIE_CONFIG_HOME) paths.push(join(process.env.MAGPIE_CONFIG_HOME, "plugin-auth.json"))
-  if (process.env.XDG_CONFIG_HOME) paths.push(join(process.env.XDG_CONFIG_HOME, "magpie", "plugin-auth.json"))
-  paths.push(join(homedir(), ".config", "magpie", "plugin-auth.json"))
-  if (process.env.APPDATA) paths.push(join(process.env.APPDATA, "magpie", "plugin-auth.json"))
+  const paths = magpieConfigDirs().map((dir) => join(dir, "plugin-auth.json"))
   return [...new Set(paths)]
 }
 
-async function readTraeAuth() {
+async function readProviderAuth(...providers) {
   for (const path of traeAuthPaths()) {
     try {
-      const auth = JSON.parse(await readFile(path, "utf8"))?.["trae-cn"]
-      if (auth?.access) return auth
+      const auths = JSON.parse(await readFile(path, "utf8"))
+      for (const provider of providers) {
+        if (auths?.[provider]?.access) return { provider, auth: auths[provider] }
+      }
     } catch {
       // another location may hold the current Magpie config
     }
   }
   return null
+}
+
+async function readTraeAuth() {
+  return (await readProviderAuth("trae-cn"))?.auth ?? null
 }
 
 async function readTraeExpiringSoon() {
@@ -104,7 +116,61 @@ async function readTraeExpiringSoon() {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })
   if (!res.ok) return []
-  return traExpiringSoon(await res.json())
+  return traExpiringBatches(await res.json())
+}
+
+let workbuddyHelpersPromise = null
+
+async function loadWorkBuddyHelpers() {
+  if (!workbuddyHelpersPromise) {
+    workbuddyHelpersPromise = (async () => {
+      const paths = []
+      try {
+        paths.push(new URL("./index.mjs", import.meta.resolve(WORKBUDDY_PACKAGE)).href)
+      } catch {
+        // the dashboard plugin may be run outside Magpie's plugin tree
+      }
+      for (const dir of magpieConfigDirs()) {
+        paths.push(pathToFileURL(join(dir, "plugins", "node_modules", "@magpie-community", "opencode-workbuddy-auth", "index.mjs")).href)
+      }
+      for (const path of new Set(paths)) {
+        try {
+          const plugin = await import(path)
+          if (plugin?._internal) return plugin._internal
+        } catch {
+          // try the next install location
+        }
+      }
+      return null
+    })()
+  }
+  return workbuddyHelpersPromise
+}
+
+async function readWorkBuddyExpiringSoon() {
+  const got = await readProviderAuth("workbuddy", "workbuddy-ai")
+  if (!got) return []
+  const helpers = await loadWorkBuddyHelpers()
+  const site = helpers?.SITES?.[got.provider]
+  if (!helpers?.packagesOf || !helpers?.endOf || !site) return []
+  const packs = await helpers.packagesOf(site, got.auth)
+  const now = Date.now()
+  const rows = []
+  for (const p of packs) {
+    if (String(p?.CapacityType) === "4") continue
+    const remain = num(Number(p?.CycleCapacityRemainPrecise ?? p?.CycleCapacityRemain))
+    const end = helpers.endOf(p)
+    if (!(remain > 0) || !(end > now)) continue
+    const attr = (key) => p?.AccountAttributes?.find((x) => x?.Key === key)?.Value
+    const source = str(attr("grantReason")) || str(attr("grantSource")) || str(p?.PackageName) || str(p?.SubProductName) || "WorkBuddy credits"
+    rows.push({
+      name: source,
+      at: new Date(end).toISOString(),
+      amount: Math.round(remain * 100) / 100,
+      unit: str(p?.CapacityUnit) || "credits",
+    })
+  }
+  return rows.sort((a, b) => a.at.localeCompare(b.at))
 }
 
 function iso(v) {
@@ -181,6 +247,14 @@ async function readQuotas(base) {
       for (const a of accounts) if (a.provider === "trae-cn") a.expiringSoon = expiringSoon
     } catch (e) {
       console.error("quota-expiry: reading Trae batches:", e)
+    }
+  }
+  if (accounts.some((a) => a.provider === "workbuddy" || a.provider === "workbuddy-ai")) {
+    try {
+      const expiringSoon = await readWorkBuddyExpiringSoon()
+      for (const a of accounts) if (a.provider === "workbuddy" || a.provider === "workbuddy-ai") a.expiringSoon = expiringSoon
+    } catch (e) {
+      console.error("quota-expiry: reading WorkBuddy packages:", e)
     }
   }
   return accounts
