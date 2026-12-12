@@ -204,9 +204,11 @@ async function providerInfoMap() {
   }
   for (const [id, info] of Object.entries(FALLBACK_PROVIDERS)) {
     const current = byId.get(id)
+    let icon = current?.icon || ""
+    if (icon && !icon.startsWith("data:image/") && !icon.startsWith("assets/")) icon = ""
     byId.set(id, {
       name: str(info.name),
-      icon: await dataUri(current?.icon || info.icon, info),
+      icon: await dataUri(icon || info.icon, info),
     })
   }
   return byId
