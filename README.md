@@ -31,8 +31,11 @@ magpie plugin add github:G57651/magpie-quota-expiry
 ## 数据说明
 
 - 数据来自 Magpie 网关的已登录账户额度信息。
-- Trae CN 的逐条积分批次来自本机已登录的 Trae CN 账户。
+- Trae CN 的逐条积分批次来自本机已登录的 Trae CN 账户；WorkBuddy 的积分批次来自其已安装的 Magpie 登录插件。
+- 宿主读取本机现有的登录态，仅用于请求供应商的额度明细；不会把登录凭据写入页面或发送到其他位置。
 - 页面只展示供应商、账号名、额度窗口、使用比例、时间和余额，不展示登录凭据或请求内容。
+- 页面在 Magpie 沙盒内运行，不联网，也不使用 `magpie.read()`；页面数据由宿主写入同目录的 `page/data.js`。
+- `page/data.js` 属于运行时数据，Git 仓库中保留为空值占位。
 
 ## 要求
 

@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto"
 import { readFile, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, join, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -202,14 +202,15 @@ async function providerInfoMap() {
       icon: str(provider.icon),
     })
   }
-  for (const [id, info] of Object.entries(FALLBACK_PROVIDERS)) {
-    const current = byId.get(id)
-    let icon = current?.icon || ""
-    if (icon && !icon.startsWith("data:image/") && !icon.startsWith("assets/")) icon = ""
-    byId.set(id, {
-      name: str(info.name),
-      icon: await dataUri(icon || info.icon, info),
-    })
+
+  for (const [id, current] of byId) {
+    const fallback = FALLBACK_PROVIDERS[id]
+    const icon = await dataUri(current.icon, fallback) || await dataUri(fallback?.icon, fallback)
+    byId.set(id, { name: str(fallback?.name) || current.name, icon })
+  }
+  for (const [id, fallback] of Object.entries(FALLBACK_PROVIDERS)) {
+    if (byId.has(id)) continue
+    byId.set(id, { name: str(fallback.name), icon: await dataUri(fallback.icon, fallback) })
   }
   return byId
 }
@@ -226,26 +227,29 @@ const DATA_URI_LIMIT = 2 * 1024 * 1024
 
 function normalizeIconPath(value) {
   if (!value || !value.startsWith("assets/")) return ""
-  return value
+  const path = join(HERE, value)
+  return path.startsWith(join(HERE, "assets") + sep) ? path : ""
 }
 
 async function dataUri(value, options = {}) {
   if (!value) return ""
-  if (value.startsWith("data:image/")) return value
+  if (value.startsWith("data:image/")) {
+    return value.length <= DATA_URI_LIMIT ? value : ""
+  }
   const path = normalizeIconPath(value)
   if (!path) return ""
   const ext = path.slice(path.lastIndexOf(".")).toLowerCase()
   const mime = ICON_MIME[ext]
   if (!mime) return ""
   try {
-    const bytes = await readFile(join(HERE, path))
+    const bytes = await readFile(path)
     if (ext === ".svg" && options.whiteIcon) {
       const svg = bytes.toString("utf8").replace(/currentColor/g, "#ffffff")
-      return `data:${mime};base64,${Buffer.from(svg).toString("base64")}`
+      const base64 = Buffer.from(svg).toString("base64")
+      return base64.length <= DATA_URI_LIMIT ? `data:${mime};base64,${base64}` : ""
     }
     const base64 = bytes.toString("base64")
-    if (base64.length > DATA_URI_LIMIT) return ""
-    return `data:${mime};base64,${base64}`
+    return base64.length <= DATA_URI_LIMIT ? `data:${mime};base64,${base64}` : ""
   } catch {
     return ""
   }
