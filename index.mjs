@@ -25,8 +25,8 @@ const TRAE_DEVICE_BRAND = "ASUS TUF Gaming A15 FA507RM_FA507RM"
 const WORKBUDDY_PACKAGE = "@magpie-community/opencode-workbuddy-auth"
 
 const FALLBACK_PROVIDERS = {
-  "trae-cn": { name: "Trae CN", icon: "../assets/trae.png" },
-  "trae-global": { name: "Trae Global", icon: "../assets/trae.png" },
+  "trae-cn": { name: "Trae CN", icon: "../assets/trae.svg" },
+  "trae-global": { name: "Trae Global", icon: "../assets/trae.svg" },
   "workbuddy": { name: "WorkBuddy", icon: "../assets/workbuddy.png" },
   "workbuddy-ai": { name: "WorkBuddy AI", icon: "../assets/workbuddy-ai.png" },
   "sensenova-token-plan": { name: "商汤日日新", icon: "../assets/sensenova.png" },

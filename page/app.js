@@ -33,8 +33,8 @@ const PROVIDER_NAMES = {
 }
 
 const PROVIDER_ICONS = {
-  "trae-cn": "../assets/trae.png",
-  "trae-global": "../assets/trae.png",
+  "trae-cn": "../assets/trae.svg",
+  "trae-global": "../assets/trae.svg",
   "workbuddy": "../assets/workbuddy.png",
   "workbuddy-ai": "../assets/workbuddy-ai.png",
   "sensenova-token-plan": "../assets/sensenova.png",
