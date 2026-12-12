@@ -132,8 +132,8 @@ function expiryGroupsOf(a, now = Date.now()) {
     : (a.windows || []).map((w) => ({ name: windowLabel(w.name, a.provider), at: w.runsOutAt, amount: w.runsOut, unit: w.unit }))
   const future = rows.filter((e) => Number.isFinite(time(e.at)) && time(e.at) >= now)
   future.sort((x, y) => time(x.at) - time(y.at))
-  const within = future.filter((e) => time(e.at) <= now + SOON_MS).slice(0, 3)
-  const later = future.filter((e) => time(e.at) > now + SOON_MS).slice(0, Math.max(0, 3 - within.length))
+  const within = future.filter((e) => time(e.at) <= now + SOON_MS)
+  const later = future.filter((e) => time(e.at) > now + SOON_MS).slice(0, 3)
   if (!within.length && !later.length) return null
   return { within, later, rows: [...within, ...later] }
 }
