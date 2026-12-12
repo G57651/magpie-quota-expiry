@@ -25,13 +25,13 @@ const TRAE_DEVICE_BRAND = "ASUS TUF Gaming A15 FA507RM_FA507RM"
 const WORKBUDDY_PACKAGE = "@magpie-community/opencode-workbuddy-auth"
 
 const FALLBACK_PROVIDERS = {
-  "trae-cn": { name: "Trae CN", icon: "../assets/trae.svg" },
-  "trae-global": { name: "Trae Global", icon: "../assets/trae.svg" },
-  "workbuddy": { name: "WorkBuddy", icon: "../assets/workbuddy.png" },
-  "workbuddy-ai": { name: "WorkBuddy AI", icon: "../assets/workbuddy-ai.png" },
-  "sensenova-token-plan": { name: "商汤日日新", icon: "../assets/sensenova.png" },
-  "agnes": { name: "Agnes", icon: "../assets/agnes.png" },
-  "agnes-cn": { name: "Agnes 中国站", icon: "../assets/agnes.png" },
+  "trae-cn": { name: "Trae CN", icon: "assets/trae.svg", whiteIcon: true },
+  "trae-global": { name: "Trae Global", icon: "assets/trae.svg", whiteIcon: true },
+  "workbuddy": { name: "WorkBuddy", icon: "assets/workbuddy.png" },
+  "workbuddy-ai": { name: "WorkBuddy AI", icon: "assets/workbuddy-ai.png" },
+  "sensenova-token-plan": { name: "商汤日日新", icon: "assets/sensenova.png" },
+  "agnes": { name: "Agnes", icon: "assets/agnes.png" },
+  "agnes-cn": { name: "Agnes 中国站", icon: "assets/agnes.png" },
 }
 
 const str = (v) => (typeof v === "string" ? v : "")
@@ -205,11 +205,48 @@ async function providerInfoMap() {
   for (const [id, info] of Object.entries(FALLBACK_PROVIDERS)) {
     const current = byId.get(id)
     byId.set(id, {
-      name: str(info.name) || current?.name || id,
-      icon: current?.icon || info.icon,
+      name: str(info.name),
+      icon: await dataUri(current?.icon || info.icon, info),
     })
   }
   return byId
+}
+
+const ICON_MIME = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+}
+
+const DATA_URI_LIMIT = 2 * 1024 * 1024
+
+function normalizeIconPath(value) {
+  if (!value || !value.startsWith("assets/")) return ""
+  return value
+}
+
+async function dataUri(value, options = {}) {
+  if (!value) return ""
+  if (value.startsWith("data:image/")) return value
+  const path = normalizeIconPath(value)
+  if (!path) return ""
+  const ext = path.slice(path.lastIndexOf(".")).toLowerCase()
+  const mime = ICON_MIME[ext]
+  if (!mime) return ""
+  try {
+    const bytes = await readFile(join(HERE, path))
+    if (ext === ".svg" && options.whiteIcon) {
+      const svg = bytes.toString("utf8").replace(/currentColor/g, "#ffffff")
+      return `data:${mime};base64,${Buffer.from(svg).toString("base64")}`
+    }
+    const base64 = bytes.toString("base64")
+    if (base64.length > DATA_URI_LIMIT) return ""
+    return `data:${mime};base64,${base64}`
+  } catch {
+    return ""
+  }
 }
 
 function iso(v) {

@@ -32,15 +32,7 @@ const PROVIDER_NAMES = {
   "intern-inkstone": "书生·端砚",
 }
 
-const PROVIDER_ICONS = {
-  "trae-cn": "../assets/trae.svg",
-  "trae-global": "../assets/trae.svg",
-  "workbuddy": "../assets/workbuddy.png",
-  "workbuddy-ai": "../assets/workbuddy-ai.png",
-  "sensenova-token-plan": "../assets/sensenova.png",
-  "agnes": "../assets/agnes.png",
-  "agnes-cn": "../assets/agnes.png",
-}
+const PROVIDER_ICONS = {}
 
 const app = document.getElementById("app")
 const sub = document.getElementById("sub")
@@ -125,7 +117,9 @@ function accountName(a) {
 }
 
 const providerName = (a) => a.providerName || a.name || PROVIDER_NAMES[a.provider] || a.provider || "?"
-const providerIcon = (a) => a.providerIcon || PROVIDER_ICONS[a.provider] || ""
+function providerIcon(a) {
+  return a.providerIcon || PROVIDER_ICONS[a.provider] || ""
+}
 
 function providerMark(a, className = "provider") {
   const icon = providerIcon(a)
