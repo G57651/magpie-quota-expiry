@@ -1,6 +1,9 @@
 const POLL_MS = 30_000
 const RETRY_MS = 2_000
 const DAY_MS = 86_400_000
+const SOON_DAYS = 3
+// 厂商的到期时刻带秒，给第 3 天边界留 2 小时，避免刚好跨过 72 小时的条目被漏掉。
+const SOON_MS = SOON_DAYS * DAY_MS + 2 * 3_600_000
 const FUTURE_WINDOW_MS = 60 * 60 * 1000 // 过期事件已过去一小时内仍列出
 
 const app = document.getElementById("app")
@@ -31,7 +34,7 @@ function fmtAbs(value) {
   if (Number.isNaN(d.getTime())) return ""
   return d.toLocaleString("zh-CN", {
     year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hour12: false,
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
   })
 }
 
@@ -84,16 +87,38 @@ function eventsOf(accounts) {
   const out = []
   for (const a of accounts) {
     const who = accountName(a)
+    const provider = a.name || a.provider || ""
+    const details = a.provider === "trae-cn" && Array.isArray(a.expiringSoon) && a.expiringSoon.length
+      ? a.expiringSoon
+      : null
     for (const w of a.windows || []) {
       const win = w.name || "额度"
-      if (w.resetsAt) out.push({ at: w.resetsAt, type: "reset", who, win })
-      if (w.runsOutAt) out.push({ at: w.runsOutAt, type: "expire", who, win, amount: w.runsOut, unit: w.unit })
+      if (w.resetsAt) out.push({ at: w.resetsAt, type: "reset", provider, who, win })
+      if (w.runsOutAt && !details) out.push({ at: w.runsOutAt, type: "expire", provider, who, win, amount: w.runsOut, unit: w.unit })
     }
-    if (a.until) out.push({ at: a.until, type: "until", who, win: "" })
+    if (details) {
+      for (const e of details) out.push({ at: e.at, type: "expire", provider, who, win: e.name, amount: e.amount, unit: e.unit })
+    }
+    if (a.until) out.push({ at: a.until, type: "until", provider, who, win: "" })
   }
   return out
     .filter((e) => Number.isFinite(time(e.at)))
     .sort((x, y) => time(x.at) - time(y.at))
+}
+
+function expiringSoonOf(a, now = Date.now()) {
+  if (a.provider === "trae-cn" && Array.isArray(a.expiringSoon) && a.expiringSoon.length) {
+    return { title: "最近 3 条即将过期积分", rows: a.expiringSoon }
+  }
+  const until = now + SOON_MS
+  const rows = []
+  for (const w of a.windows || []) {
+    const at = time(w.runsOutAt)
+    if (!Number.isFinite(at) || at < now || at > until) continue
+    rows.push({ name: w.name, at: w.runsOutAt, amount: w.runsOut, unit: w.unit })
+  }
+  rows.sort((x, y) => time(x.at) - time(y.at))
+  return rows.length ? { title: `${SOON_DAYS} 天内到期的积分`, rows } : null
 }
 
 function soonestOf(a) {
@@ -148,9 +173,11 @@ function eventLine(e) {
   const tags = { reset: ["重置", "reset"], expire: ["积分作废", "expire"], until: ["套餐到期", "until"] }
   const [label, cls] = tags[e.type]
   const amount = e.type === "expire" && Number.isFinite(e.amount) ? ` · 剩 ${count(e.amount)}${e.unit ? " " + esc(e.unit) : ""}` : ""
+  const provider = e.provider && e.provider !== e.who ? `<span class="win">${esc(e.provider)}</span>` : ""
   return `<li class="ev ${cls}">
     <span class="tag ${cls}">${label}</span>
     <span class="who">${esc(e.who)}</span>
+    ${provider}
     ${e.win ? `<span class="win">${esc(e.win)}</span>` : ""}
     <span class="when">${cd(e.at)}<small>${fmtAbs(e.at)}${amount}</small></span>
   </li>`
@@ -210,6 +237,13 @@ function accountCard(a) {
   const rows = (a.windows || []).map(windowRow).join("") ||
     `<tr><td colspan="5" class="muted">这个账号没有给出额度窗口</td></tr>`
   const error = a.error ? `<tr><td colspan="5" class="muted">读取失败：${esc(a.error)}</td></tr>` : ""
+  const soon = expiringSoonOf(a)
+  const expiring = soon
+    ? `<tbody class="expiring">
+      <tr class="expiring-head"><td colspan="5">${esc(soon.title)}</td></tr>
+      ${soon.rows.map(expiringRow).join("")}
+    </tbody>`
+    : ""
   return `<article class="card">
     <header>
       <span class="provider">${esc(a.provider || "?")}</span>
@@ -221,9 +255,21 @@ function accountCard(a) {
       <table>
         <thead><tr><th>窗口</th><th>已用</th><th>重置</th><th>积分作废</th><th>余额</th></tr></thead>
         <tbody>${rows}${error}</tbody>
+        ${expiring}
       </table>
     </div>
   </article>`
+}
+
+function expiringRow(e) {
+  const amount = Number.isFinite(e.amount)
+    ? ` · ${count(e.amount)}${e.unit ? " " + esc(e.unit) : ""}`
+    : ""
+  return `<tr class="expiring-row">
+    <td class="win-name">${esc(e.name || "积分")}</td>
+    <td colspan="3" class="rel">${cd(e.at)}<span class="abs">${fmtAbs(e.at)}${amount}</span></td>
+    <td class="muted">作废</td>
+  </tr>`
 }
 
 function sortedAccounts(accounts) {
