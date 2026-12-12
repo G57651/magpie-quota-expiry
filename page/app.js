@@ -6,10 +6,20 @@ const SOON_DAYS = 3
 const SOON_MS = SOON_DAYS * DAY_MS + 2 * 3_600_000
 const FUTURE_WINDOW_MS = 60 * 60 * 1000 // 过期事件已过去一小时内仍列出
 const WINDOW_NAMES = {
-  "Credits": "套餐积分",
+  "Credits": "积分",
   "Extra credits": "额外积分",
   "Total credits": "总积分",
   "Prepaid credits": "预付积分",
+  "5 hours": "5 小时",
+  "7 days": "7 天",
+}
+const WORKBUDDY_WINDOW_NAMES = { ...WINDOW_NAMES, "Credits": "套餐积分" }
+const PLAN_NAMES = {
+  "Free plan": "免费套餐",
+  "Free Plan": "免费套餐",
+  "Free": "免费",
+  "Credits": "积分",
+  "Personal API key": "个人 API 密钥",
 }
 
 const app = document.getElementById("app")
@@ -33,7 +43,11 @@ const count = (n) => {
 }
 
 const time = (value) => (value ? new Date(value).getTime() : NaN)
-const windowLabel = (name) => WINDOW_NAMES[name] || name
+const windowLabel = (name, provider) => {
+  const names = provider === "workbuddy" || provider === "workbuddy-ai" ? WORKBUDDY_WINDOW_NAMES : WINDOW_NAMES
+  return names[name] || name
+}
+const planLabel = (name) => PLAN_NAMES[name] || name
 
 function fmtAbs(value) {
   if (!value) return ""
@@ -95,16 +109,14 @@ function eventsOf(accounts) {
   for (const a of accounts) {
     const who = accountName(a)
     const provider = a.name || a.provider || ""
-    const details = a.provider === "trae-cn" && Array.isArray(a.expiringSoon) && a.expiringSoon.length
-      ? a.expiringSoon
-      : null
+    const details = Array.isArray(a.expiringSoon) && a.expiringSoon.length ? expiringSoonOf(a)?.rows ?? null : null
     for (const w of a.windows || []) {
-      const win = windowLabel(w.name || "额度")
+      const win = windowLabel(w.name || "额度", a.provider)
       if (w.resetsAt) out.push({ at: w.resetsAt, type: "reset", provider, who, win })
       if (w.runsOutAt && !details) out.push({ at: w.runsOutAt, type: "expire", provider, who, win, amount: w.runsOut, unit: w.unit })
     }
     if (details) {
-      for (const e of details) out.push({ at: e.at, type: "expire", provider, who, win: windowLabel(e.name), amount: e.amount, unit: e.unit })
+      for (const e of details) out.push({ at: e.at, type: "expire", provider, who, win: e.name, amount: e.amount, unit: e.unit })
     }
     if (a.until) out.push({ at: a.until, type: "until", provider, who, win: "" })
   }
@@ -114,18 +126,25 @@ function eventsOf(accounts) {
 }
 
 function expiringSoonOf(a, now = Date.now()) {
-  if (a.provider === "trae-cn" && Array.isArray(a.expiringSoon) && a.expiringSoon.length) {
-    return { title: "最近 3 条即将过期积分", rows: a.expiringSoon }
+  const details = Array.isArray(a.expiringSoon) && a.expiringSoon.length ? a.expiringSoon : null
+  const rows = details
+    ? details.map((e) => ({ name: windowLabel(e.name, a.provider), at: e.at, amount: e.amount, unit: e.unit }))
+    : (a.windows || []).map((w) => ({ name: windowLabel(w.name, a.provider), at: w.runsOutAt, amount: w.runsOut, unit: w.unit }))
+  const future = rows.filter((e) => Number.isFinite(time(e.at)) && time(e.at) >= now)
+  future.sort((x, y) => time(x.at) - time(y.at))
+  if (a.provider === "trae-cn" && details) {
+    return future.length ? { title: "最近 3 条即将过期积分", rows: future.slice(0, 3) } : null
   }
-  const until = now + SOON_MS
-  const rows = []
-  for (const w of a.windows || []) {
-    const at = time(w.runsOutAt)
-    if (!Number.isFinite(at) || at < now || at > until) continue
-    rows.push({ name: windowLabel(w.name), at: w.runsOutAt, amount: w.runsOut, unit: w.unit })
+  const within = future.filter((e) => time(e.at) <= now + SOON_MS)
+  if (within.length) return { title: `${SOON_DAYS} 天内到期的积分`, rows: within }
+  if (future.length) {
+    return {
+      title: "最近 3 条即将过期积分",
+      note: `${SOON_DAYS} 天内无到期，显示最近 3 条`,
+      rows: future.slice(0, 3),
+    }
   }
-  rows.sort((x, y) => time(x.at) - time(y.at))
-  return rows.length ? { title: `${SOON_DAYS} 天内到期的积分`, rows } : null
+  return null
 }
 
 function soonestOf(a) {
@@ -181,11 +200,12 @@ function eventLine(e) {
   const [label, cls] = tags[e.type]
   const amount = e.type === "expire" && Number.isFinite(e.amount) ? ` · 剩 ${count(e.amount)}${e.unit ? " " + esc(e.unit) : ""}` : ""
   const provider = e.provider && e.provider !== e.who ? `<span class="win">${esc(e.provider)}</span>` : ""
+  const win = e.win ? windowLabel(e.win, e.provider) : ""
   return `<li class="ev ${cls}">
     <span class="tag ${cls}">${label}</span>
     <span class="who">${esc(e.who)}</span>
     ${provider}
-    ${e.win ? `<span class="win">${esc(e.win)}</span>` : ""}
+    ${win ? `<span class="win">${esc(win)}</span>` : ""}
     <span class="when">${cd(e.at)}<small>${fmtAbs(e.at)}${amount}</small></span>
   </li>`
 }
@@ -207,7 +227,7 @@ function usedCell(w) {
     ${notes.length ? `<span class="note">${notes.join(" · ")}</span>` : ""}`
 }
 
-function windowRow(w) {
+function windowRow(w, provider) {
   const reset = w.resetsAt
     ? `${cd(w.resetsAt)}<span class="abs">${fmtAbs(w.resetsAt)}</span>`
     : `<span class="muted">不重置</span>`
@@ -226,7 +246,7 @@ function windowRow(w) {
     : `<span class="muted">—</span>`
 
   return `<tr>
-    <td class="win-name">${esc(windowLabel(w.name || "额度"))}</td>
+    <td class="win-name">${esc(windowLabel(w.name || "额度", provider))}</td>
     <td class="used">${usedCell(w)}</td>
     <td class="rel">${reset}</td>
     <td class="rel">${expire}</td>
@@ -236,18 +256,18 @@ function windowRow(w) {
 
 function accountCard(a) {
   const meta = []
-  if (a.plan) meta.push(esc(a.plan))
+  if (a.plan) meta.push(esc(planLabel(a.plan)))
   if (a.from) meta.push(`来自 ${esc(a.from)}`)
   if (a.until) meta.push(`套餐至 ${fmtAbs(a.until)}`)
   if (a.renew === "auto") meta.push("自动续费")
   if (a.renew === "off") meta.push("不续费")
-  const rows = (a.windows || []).map(windowRow).join("") ||
+  const rows = (a.windows || []).map((w) => windowRow(w, a.provider)).join("") ||
     `<tr><td colspan="5" class="muted">这个账号没有给出额度窗口</td></tr>`
   const error = a.error ? `<tr><td colspan="5" class="muted">读取失败：${esc(a.error)}</td></tr>` : ""
   const soon = expiringSoonOf(a)
   const expiring = soon
     ? `<tbody class="expiring">
-      <tr class="expiring-head"><td colspan="5">${esc(soon.title)}</td></tr>
+      <tr class="expiring-head"><td colspan="5">${esc(soon.title)}${soon.note ? ` · ${esc(soon.note)}` : ""}</td></tr>
       ${soon.rows.map(expiringRow).join("")}
     </tbody>`
     : ""
