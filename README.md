@@ -69,7 +69,6 @@ magpie plugin update
 
 - Magpie 正在运行。
 - 插件目录可写，用于更新 `page/data.js`。
-- 查看 Trae CN 或 WorkBuddy 明细前，需要先在 Magpie 中登录对应平台。
 
 ## 项目结构
 
@@ -87,25 +86,6 @@ magpie plugin update
     ├── MAGPIE_PLUGIN_SPEC.md       # 开发规范速查
     └── MAGPIE_PLUGIN_SPEC_FULL.md  # 完整规范
 ```
-
-## 开发
-
-修改代码前先阅读 `docs/MAGPIE_PLUGIN_SPEC.md`。两者冲突时，以 `docs/MAGPIE_PLUGIN_SPEC_FULL.md` 为准。
-
-基础检查：
-
-```sh
-node --check index.mjs
-node --check page/app.js
-npm pack --dry-run
-```
-
-页面必须遵守 Magpie 沙盒与 CSP：
-
-- 只引用 `page/` 内的脚本和样式文件。
-- 不使用内联脚本。
-- 不在页面中发起网络请求。
-- 不把远程 URL 直接作为图片地址。
 
 ## 卸载
 
