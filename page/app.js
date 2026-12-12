@@ -5,6 +5,12 @@ const SOON_DAYS = 3
 // 厂商的到期时刻带秒，给第 3 天边界留 2 小时，避免刚好跨过 72 小时的条目被漏掉。
 const SOON_MS = SOON_DAYS * DAY_MS + 2 * 3_600_000
 const FUTURE_WINDOW_MS = 60 * 60 * 1000 // 过期事件已过去一小时内仍列出
+const WINDOW_NAMES = {
+  "Credits": "套餐积分",
+  "Extra credits": "额外积分",
+  "Total credits": "总积分",
+  "Prepaid credits": "预付积分",
+}
 
 const app = document.getElementById("app")
 const sub = document.getElementById("sub")
@@ -27,6 +33,7 @@ const count = (n) => {
 }
 
 const time = (value) => (value ? new Date(value).getTime() : NaN)
+const windowLabel = (name) => WINDOW_NAMES[name] || name
 
 function fmtAbs(value) {
   if (!value) return ""
@@ -92,12 +99,12 @@ function eventsOf(accounts) {
       ? a.expiringSoon
       : null
     for (const w of a.windows || []) {
-      const win = w.name || "额度"
+      const win = windowLabel(w.name || "额度")
       if (w.resetsAt) out.push({ at: w.resetsAt, type: "reset", provider, who, win })
       if (w.runsOutAt && !details) out.push({ at: w.runsOutAt, type: "expire", provider, who, win, amount: w.runsOut, unit: w.unit })
     }
     if (details) {
-      for (const e of details) out.push({ at: e.at, type: "expire", provider, who, win: e.name, amount: e.amount, unit: e.unit })
+      for (const e of details) out.push({ at: e.at, type: "expire", provider, who, win: windowLabel(e.name), amount: e.amount, unit: e.unit })
     }
     if (a.until) out.push({ at: a.until, type: "until", provider, who, win: "" })
   }
@@ -115,7 +122,7 @@ function expiringSoonOf(a, now = Date.now()) {
   for (const w of a.windows || []) {
     const at = time(w.runsOutAt)
     if (!Number.isFinite(at) || at < now || at > until) continue
-    rows.push({ name: w.name, at: w.runsOutAt, amount: w.runsOut, unit: w.unit })
+    rows.push({ name: windowLabel(w.name), at: w.runsOutAt, amount: w.runsOut, unit: w.unit })
   }
   rows.sort((x, y) => time(x.at) - time(y.at))
   return rows.length ? { title: `${SOON_DAYS} 天内到期的积分`, rows } : null
@@ -219,7 +226,7 @@ function windowRow(w) {
     : `<span class="muted">—</span>`
 
   return `<tr>
-    <td class="win-name">${esc(w.name || "额度")}</td>
+    <td class="win-name">${esc(windowLabel(w.name || "额度"))}</td>
     <td class="used">${usedCell(w)}</td>
     <td class="rel">${reset}</td>
     <td class="rel">${expire}</td>
@@ -266,7 +273,7 @@ function expiringRow(e) {
     ? ` · ${count(e.amount)}${e.unit ? " " + esc(e.unit) : ""}`
     : ""
   return `<tr class="expiring-row">
-    <td class="win-name">${esc(e.name || "积分")}</td>
+    <td class="win-name">${esc(windowLabel(e.name || "积分"))}</td>
     <td colspan="3" class="rel">${cd(e.at)}<span class="abs">${fmtAbs(e.at)}${amount}</span></td>
     <td class="muted">作废</td>
   </tr>`
