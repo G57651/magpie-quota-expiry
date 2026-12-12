@@ -28,16 +28,18 @@ const PROVIDER_NAMES = {
   "trae-global": "Trae Global",
   "workbuddy": "WorkBuddy",
   "workbuddy-ai": "WorkBuddy AI",
-  "sensenova-token-plan": "SenseNova Token Plan",
+  "sensenova-token-plan": "商汤日日新",
   "intern-inkstone": "书生·端砚",
 }
 
 const PROVIDER_ICONS = {
-  "trae-cn": "assets/trae.png",
-  "trae-global": "assets/trae.png",
-  "workbuddy": "assets/workbuddy.svg",
-  "workbuddy-ai": "assets/workbuddy-ai.svg",
-  "sensenova-token-plan": "assets/sensenova.png",
+  "trae-cn": "../assets/trae.png",
+  "trae-global": "../assets/trae.png",
+  "workbuddy": "../assets/workbuddy.png",
+  "workbuddy-ai": "../assets/workbuddy-ai.png",
+  "sensenova-token-plan": "../assets/sensenova.png",
+  "agnes": "../assets/agnes.png",
+  "agnes-cn": "../assets/agnes.png",
 }
 
 const app = document.getElementById("app")

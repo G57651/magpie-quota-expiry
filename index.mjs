@@ -25,11 +25,13 @@ const TRAE_DEVICE_BRAND = "ASUS TUF Gaming A15 FA507RM_FA507RM"
 const WORKBUDDY_PACKAGE = "@magpie-community/opencode-workbuddy-auth"
 
 const FALLBACK_PROVIDERS = {
-  "trae-cn": { name: "Trae CN", icon: "assets/trae.png" },
-  "trae-global": { name: "Trae Global", icon: "assets/trae.png" },
-  "workbuddy": { name: "WorkBuddy", icon: "assets/workbuddy.svg" },
-  "workbuddy-ai": { name: "WorkBuddy AI", icon: "assets/workbuddy-ai.svg" },
-  "sensenova-token-plan": { name: "SenseNova Token Plan", icon: "assets/sensenova.png" },
+  "trae-cn": { name: "Trae CN", icon: "../assets/trae.png" },
+  "trae-global": { name: "Trae Global", icon: "../assets/trae.png" },
+  "workbuddy": { name: "WorkBuddy", icon: "../assets/workbuddy.png" },
+  "workbuddy-ai": { name: "WorkBuddy AI", icon: "../assets/workbuddy-ai.png" },
+  "sensenova-token-plan": { name: "商汤日日新", icon: "../assets/sensenova.png" },
+  "agnes": { name: "Agnes", icon: "../assets/agnes.png" },
+  "agnes-cn": { name: "Agnes 中国站", icon: "../assets/agnes.png" },
 }
 
 const str = (v) => (typeof v === "string" ? v : "")
@@ -201,7 +203,11 @@ async function providerInfoMap() {
     })
   }
   for (const [id, info] of Object.entries(FALLBACK_PROVIDERS)) {
-    if (!byId.has(id)) byId.set(id, { name: info.name, icon: info.icon })
+    const current = byId.get(id)
+    byId.set(id, {
+      name: str(info.name) || current?.name || id,
+      icon: current?.icon || info.icon,
+    })
   }
   return byId
 }
