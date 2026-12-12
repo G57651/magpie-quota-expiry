@@ -109,7 +109,7 @@ function eventsOf(accounts) {
   for (const a of accounts) {
     const who = accountName(a)
     const provider = a.name || a.provider || ""
-    const details = Array.isArray(a.expiringSoon) && a.expiringSoon.length ? expiringSoonOf(a)?.rows ?? null : null
+    const details = Array.isArray(a.expiringSoon) && a.expiringSoon.length ? expiryGroupsOf(a)?.rows ?? null : null
     for (const w of a.windows || []) {
       const win = windowLabel(w.name || "额度", a.provider)
       if (w.resetsAt) out.push({ at: w.resetsAt, type: "reset", provider, who, win })
@@ -125,7 +125,7 @@ function eventsOf(accounts) {
     .sort((x, y) => time(x.at) - time(y.at))
 }
 
-function expiringSoonOf(a, now = Date.now()) {
+function expiryGroupsOf(a, now = Date.now()) {
   const details = Array.isArray(a.expiringSoon) && a.expiringSoon.length ? a.expiringSoon : null
   const rows = details
     ? details.map((e) => ({ name: windowLabel(e.name, a.provider), at: e.at, amount: e.amount, unit: e.unit }))
@@ -133,15 +133,9 @@ function expiringSoonOf(a, now = Date.now()) {
   const future = rows.filter((e) => Number.isFinite(time(e.at)) && time(e.at) >= now)
   future.sort((x, y) => time(x.at) - time(y.at))
   const within = future.filter((e) => time(e.at) <= now + SOON_MS)
-  if (within.length) return { title: `${SOON_DAYS} 天内到期的积分`, rows: within }
-  if (future.length) {
-    return {
-      title: "最近 3 条即将过期积分",
-      note: `${SOON_DAYS} 天内无到期，显示最近 3 条`,
-      rows: future.slice(0, 3),
-    }
-  }
-  return null
+  const later = future.filter((e) => time(e.at) > now + SOON_MS).slice(0, 3)
+  if (!within.length && !later.length) return null
+  return { within, later, rows: [...within, ...later] }
 }
 
 function soonestOf(a) {
@@ -261,12 +255,19 @@ function accountCard(a) {
   const rows = (a.windows || []).map((w) => windowRow(w, a.provider)).join("") ||
     `<tr><td colspan="5" class="muted">这个账号没有给出额度窗口</td></tr>`
   const error = a.error ? `<tr><td colspan="5" class="muted">读取失败：${esc(a.error)}</td></tr>` : ""
-  const soon = expiringSoonOf(a)
-  const expiring = soon
+  const groups = expiryGroupsOf(a)
+  const expiring = groups
     ? `<tbody class="expiring">
-      <tr class="expiring-head"><td colspan="5">${esc(soon.title)}${soon.note ? ` · ${esc(soon.note)}` : ""}</td></tr>
-      ${soon.rows.map(expiringRow).join("")}
-    </tbody>`
+      <tr class="expiring-head"><td colspan="5">${SOON_DAYS} 天内到期的积分</td></tr>
+      ${groups.within.length
+        ? groups.within.map(expiringRow).join("")
+        : `<tr class="expiring-empty"><td colspan="5" class="muted">${SOON_DAYS} 天内无到期</td></tr>`}
+    </tbody>${groups.later.length
+      ? `<tbody class="expiring later">
+        <tr class="expiring-head"><td colspan="5">之后最近到期（最多 3 条）</td></tr>
+        ${groups.later.map(expiringRow).join("")}
+      </tbody>`
+      : ""}`
     : ""
   return `<article class="card">
     <header>
