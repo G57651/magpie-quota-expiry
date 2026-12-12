@@ -132,9 +132,6 @@ function expiringSoonOf(a, now = Date.now()) {
     : (a.windows || []).map((w) => ({ name: windowLabel(w.name, a.provider), at: w.runsOutAt, amount: w.runsOut, unit: w.unit }))
   const future = rows.filter((e) => Number.isFinite(time(e.at)) && time(e.at) >= now)
   future.sort((x, y) => time(x.at) - time(y.at))
-  if (a.provider === "trae-cn" && details) {
-    return future.length ? { title: "最近 3 条即将过期积分", rows: future.slice(0, 3) } : null
-  }
   const within = future.filter((e) => time(e.at) <= now + SOON_MS)
   if (within.length) return { title: `${SOON_DAYS} 天内到期的积分`, rows: within }
   if (future.length) {
