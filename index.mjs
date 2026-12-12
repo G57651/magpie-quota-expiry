@@ -24,6 +24,14 @@ const TRAE_CLIENT_VERSION_CODE = "20260917"
 const TRAE_DEVICE_BRAND = "ASUS TUF Gaming A15 FA507RM_FA507RM"
 const WORKBUDDY_PACKAGE = "@magpie-community/opencode-workbuddy-auth"
 
+const FALLBACK_PROVIDERS = {
+  "trae-cn": { name: "Trae CN", icon: "assets/trae.png" },
+  "trae-global": { name: "Trae Global", icon: "assets/trae.png" },
+  "workbuddy": { name: "WorkBuddy", icon: "assets/workbuddy.svg" },
+  "workbuddy-ai": { name: "WorkBuddy AI", icon: "assets/workbuddy-ai.svg" },
+  "sensenova-token-plan": { name: "SenseNova Token Plan", icon: "assets/sensenova.png" },
+}
+
 const str = (v) => (typeof v === "string" ? v : "")
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null)
 
@@ -173,6 +181,31 @@ async function readWorkBuddyExpiringSoon() {
   return rows.sort((a, b) => a.at.localeCompare(b.at))
 }
 
+async function providerInfoMap() {
+  const paths = magpieConfigDirs().map((dir) => join(dir, "plugin-providers.json"))
+  const providers = []
+  for (const path of paths) {
+    try {
+      const value = JSON.parse(await readFile(path, "utf8"))
+      if (Array.isArray(value)) providers.push(...value)
+    } catch {
+      // Provider metadata is optional.
+    }
+  }
+  const byId = new Map()
+  for (const provider of providers) {
+    if (!provider?.id || byId.has(provider.id)) continue
+    byId.set(provider.id, {
+      name: str(provider.name) || str(provider.id),
+      icon: str(provider.icon),
+    })
+  }
+  for (const [id, info] of Object.entries(FALLBACK_PROVIDERS)) {
+    if (!byId.has(id)) byId.set(id, { name: info.name, icon: info.icon })
+  }
+  return byId
+}
+
 function iso(v) {
   if (!v) return null
   const d = new Date(v)
@@ -231,6 +264,16 @@ function slimQuota(q) {
   }
 }
 
+function decorateAccounts(accounts, providers) {
+  for (const account of accounts) {
+    const info = providers.get(account.provider)
+    if (!info) continue
+    if (info.name) account.providerName = info.name
+    if (info.icon) account.providerIcon = info.icon
+  }
+  return accounts
+}
+
 async function readQuotas(base) {
   const url = base + "/v1/magpie/quotas"
   const res = await fetch(url, {
@@ -271,7 +314,8 @@ async function writeData(payload) {
 async function refresh() {
   let error = null
   try {
-    lastAccounts = await readQuotas(gatewayBase())
+    const [accounts, providers] = await Promise.all([readQuotas(gatewayBase()), providerInfoMap()])
+    lastAccounts = decorateAccounts(accounts, providers)
   } catch (e) {
     error = String(e?.message || e)
   }

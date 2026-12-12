@@ -232,11 +232,21 @@ h1 {
 }
 
 .provider {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 11.5px;
   padding: 1px 7px;
   border-radius: 999px;
   border: 1px solid var(--line);
   color: var(--muted);
+}
+
+.provider-icon {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  object-fit: contain;
 }
 
 .name { font-weight: 600; }

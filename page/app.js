@@ -22,6 +22,24 @@ const PLAN_NAMES = {
   "Personal API key": "个人 API 密钥",
 }
 
+const PROVIDER_NAMES = {
+  "raccoon": "商汤小浣熊",
+  "trae-cn": "Trae CN",
+  "trae-global": "Trae Global",
+  "workbuddy": "WorkBuddy",
+  "workbuddy-ai": "WorkBuddy AI",
+  "sensenova-token-plan": "SenseNova Token Plan",
+  "intern-inkstone": "书生·端砚",
+}
+
+const PROVIDER_ICONS = {
+  "trae-cn": "assets/trae.png",
+  "trae-global": "assets/trae.png",
+  "workbuddy": "assets/workbuddy.svg",
+  "workbuddy-ai": "assets/workbuddy-ai.svg",
+  "sensenova-token-plan": "assets/sensenova.png",
+}
+
 const app = document.getElementById("app")
 const sub = document.getElementById("sub")
 const stats = document.getElementById("stats")
@@ -104,11 +122,20 @@ function accountName(a) {
   return a.alias || a.user || a.name || a.provider || "账号"
 }
 
+const providerName = (a) => a.providerName || a.name || PROVIDER_NAMES[a.provider] || a.provider || "?"
+const providerIcon = (a) => a.providerIcon || PROVIDER_ICONS[a.provider] || ""
+
+function providerMark(a, className = "provider") {
+  const icon = providerIcon(a)
+  const image = icon ? `<img class="provider-icon" src="${esc(icon)}" alt="">` : ""
+  return `<span class="${className}${icon ? " with-icon" : ""}">${image}${esc(providerName(a))}</span>`
+}
+
 function eventsOf(accounts) {
   const out = []
   for (const a of accounts) {
     const who = accountName(a)
-    const provider = a.name || a.provider || ""
+    const provider = a.providerName || a.name || PROVIDER_NAMES[a.provider] || a.provider || ""
     const details = Array.isArray(a.expiringSoon) && a.expiringSoon.length ? expiryGroupsOf(a)?.rows ?? null : null
     for (const w of a.windows || []) {
       const win = windowLabel(w.name || "额度", a.provider)
@@ -271,7 +298,7 @@ function accountCard(a) {
     : ""
   return `<article class="card">
     <header>
-      <span class="provider">${esc(a.provider || "?")}</span>
+      ${providerMark(a)}
       <span class="name">${esc(accountName(a))}</span>
       <span class="kind">${esc(kindLabel(a.kind))}</span>
       <span class="meta">${meta.join(" · ")}</span>
@@ -291,7 +318,7 @@ function expiringRow(e) {
     ? ` · ${count(e.amount)}${e.unit ? " " + esc(e.unit) : ""}`
     : ""
   return `<tr class="expiring-row">
-    <td class="win-name">${esc(windowLabel(e.name || "积分"))}</td>
+    <td class="win-name">${esc(windowLabel(e.name || "积分", e.provider))}</td>
     <td colspan="3" class="rel">${cd(e.at)}<span class="abs">${fmtAbs(e.at)}${amount}</span></td>
     <td class="muted">作废</td>
   </tr>`
