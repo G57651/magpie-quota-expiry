@@ -63,7 +63,7 @@ magpie plugin update
 - 批次由 Trae / WorkBuddy 插件自己写进额度卡片，页面只读网关已经给出的结果。
 - 页面在 Magpie 沙盒中运行，不联网，也不使用 `magpie.read()`。
 - 页面只展示供应商、账号名、套餐信息、额度窗口、使用比例、时间和余额。
-- 页面数据由宿主写入同目录的 `page/data.js`；该文件是运行时数据，Git 仓库保留为空值占位。
+- 页面数据由宿主写入同目录的 `page/data.js`；该文件是运行时数据，已在 `.gitignore` 中排除，不进入仓库。
 
 ## 要求
 
@@ -80,7 +80,7 @@ magpie plugin update
 │   ├── app.js                # 页面渲染
 │   ├── style.css             # 页面样式
 │   ├── icon.svg              # 页面图标
-│   └── data.js               # 运行时数据占位
+│   └── data.js               # 运行时数据（不入库，宿主写入）
 ├── assets/                   # 内置供应商图标
 └── docs/
     ├── MAGPIE_PLUGIN_SPEC.md       # 开发规范速查
