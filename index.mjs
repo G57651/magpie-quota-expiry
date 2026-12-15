@@ -132,7 +132,6 @@ function slimWindow(w) {
   return {
     name: str(w?.name),
     used: num(w?.used),
-    remaining: num(w?.remaining),
     resetsAt: iso(w?.resetsAt),
     runsOutAt: iso(w?.runsOutAt),
     runsOut: num(w?.runsOut),
@@ -147,7 +146,6 @@ function slimWindow(w) {
     text: w?.text === true,
     aside: w?.aside === true,
     credits: w?.credits === true,
-    free: w?.free === true,
   }
 }
 
@@ -160,11 +158,9 @@ function slimQuota(q) {
     plan: str(q?.plan),
     user: str(q?.user),
     alias: str(q?.alias),
-    seat: str(q?.seat),
     from: str(q?.from),
     until: iso(q?.until),
     renew: str(q?.renew),
-    readAt: iso(q?.readAt || q?.asOf),
     error: str(q?.error || q?.readError),
     windows: Array.isArray(q?.windows) ? q.windows.map(slimWindow) : [],
   }

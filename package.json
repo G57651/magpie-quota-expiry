@@ -1,6 +1,6 @@
 {
   "name": "magpie-quota-expiry",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "description": "一个页面看完所有已登录账户的额度重置时间与积分作废时间",
   "type": "module",
   "main": "./index.mjs",
