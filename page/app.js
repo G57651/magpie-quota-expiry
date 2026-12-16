@@ -181,9 +181,10 @@ function eventsOf(accounts) {
   for (const a of accounts) {
     const who = accountName(a)
     const provider = a.providerName || a.name || PROVIDER_NAMES[a.provider] || a.provider || ""
+    const providerId = a.provider || ""
     const details = expiryGroupsOf(a)?.rows ?? null
     for (const w of a.windows || []) {
-      const win = windowLabel(w.name || "额度", a.provider)
+      const win = windowLabel(w.name || "额度", providerId)
       if (w.resetsAt) out.push({ at: w.resetsAt, type: "reset", provider, who, win })
       if (w.runsOutAt && !details) out.push({ at: w.runsOutAt, type: "expire", provider, who, win, amount: w.runsOut, unit: w.unit })
     }
@@ -204,7 +205,7 @@ function expiryGroupsOf(a, now = Date.now()) {
   const batches = all.filter(batchRow)
   const aside = all.filter((w) => w.aside)
   const rows = (batches.length ? batches : aside.length ? aside : all)
-    .map((w) => ({ name: windowLabel(w.name, a.provider), at: w.runsOutAt, amount: w.runsOut, unit: w.unit }))
+    .map((w) => ({ name: windowLabel(w.name, a.provider), at: w.runsOutAt, amount: w.runsOut, unit: w.unit, provider: a.provider }))
   const future = rows.filter((e) => Number.isFinite(time(e.at)) && time(e.at) >= now)
   future.sort((x, y) => time(x.at) - time(y.at))
   // Trae 客户端只列最近到期的 3 个积分包，这里照做。
@@ -510,8 +511,15 @@ function render() {
   if (!accounts) {
     stats.hidden = true
     toolbar.hidden = true
-    app.innerHTML = `<div class="banner">${esc(data.error || "没能从网关读到额度。")}</div>`
-    waiting("确认 magpie 的网关正在运行；页面每 30 秒会再试一次。")
+    app.innerHTML = `<div class="banner">${esc(data.error || "没能从网关读到额度。")}</div>
+      <section class="empty">
+        <div class="spinner" aria-hidden="true"></div>
+        <h2>正在等待额度数据</h2>
+        <p>确认 magpie 的网关正在运行；页面每 30 秒会再试一次。</p>
+      </section>`
+    clearTimeout(waitingTimer)
+    waitingTimer = setTimeout(loadData, Math.min(RETRY_MS * 2 ** waitAttempts, 30_000))
+    waitAttempts += 1
     return
   }
 
