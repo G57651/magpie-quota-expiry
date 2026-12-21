@@ -138,10 +138,10 @@
     return list
   }
 
-  const barHeight = (total, max) => {
-    if (!(total > 0) || !(max > 0)) return 4
-    const h = 4 + (Math.min(total, max) / max) * 44
-    return Math.round(Math.max(4, Math.min(48, h)) * 10) / 10
+  // 柱高按占当天最大事件数的比例计算，由容器高度决定实际像素，卡片等高时也能铺满。
+  const barPercent = (total, max) => {
+    if (!(total > 0) || !(max > 0)) return 0
+    return Math.round(Math.max(0, Math.min(100, (total / max) * 100)) * 100) / 100
   }
 
   const segHTML = (cls, value, total) => {
@@ -165,7 +165,7 @@
 
     const buttons = list.map((day) => {
       const active = !!selectedDay && day.day === selectedDay
-      const h = barHeight(day.total, max)
+      const pct = barPercent(day.total, max)
       const segs = [
         segHTML("reset", day.counts.reset, day.total),
         segHTML("expire", day.counts.expire, day.total),
@@ -176,7 +176,7 @@
       return `<button type="button" class="tl-day${active ? " active" : ""}" data-day="${esc(day.day)}" aria-pressed="${active ? "true" : "false"}" title="${esc(title)}">
         <span class="tl-weekday">${esc(day.weekday)}</span>
         <span class="tl-date">${esc(day.label)}</span>
-        <span class="tl-bar-wrap" aria-hidden="true"><span class="tl-bar" style="height:${h}px">${segs}</span></span>
+        <span class="tl-bar-wrap" aria-hidden="true"><span class="tl-bar" style="height:${pct.toFixed(2)}%">${segs}</span></span>
         <span class="tl-count">${day.total}</span>
         ${amounts ? `<span class="tl-amounts">${esc(amounts)}</span>` : ""}
       </button>`

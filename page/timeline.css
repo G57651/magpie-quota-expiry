@@ -110,6 +110,7 @@
   justify-content: flex-end;
   width: 14px;
   max-width: 64%;
+  min-height: 3px;
   max-height: 100%;
   border-radius: 3px;
   background: var(--line-soft);
