@@ -213,44 +213,6 @@
     return tile("3 天内作废", value, note)
   }
 
-  function wasteTile(accounts, now) {
-    // 同一账号、同一到期时刻、同一单位只算一次，避免汇总窗口与批次窗口重复
-    const groups = new Map()
-    const trend = window.QE?.trend
-    const forecast = trend && typeof trend.forecast === "function" ? trend.forecast : null
-    if (forecast) {
-      for (const a of Array.isArray(accounts) ? accounts : []) {
-        if (!isRecord(a)) continue
-        const key = accountKey(a)
-        for (const w of windowsOf(a)) {
-          const at = toMs(w.runsOutAt)
-          if (!Number.isFinite(at) || at <= now || at > now + EXPIRY_WINDOW_MS || !finite(w.runsOut)) continue
-          if (!isRecord(w.trend)) continue
-          let result = null
-          try {
-            result = forecast(w, now)
-          } catch {
-            result = null
-          }
-          const waste = isRecord(result) && finite(result.waste) ? result.waste : null
-          if (waste === null || waste < 0.5) continue
-          const unit = unitLabel(w.unit)
-          const id = `${key}|${at}|${unit}`
-          const prev = groups.get(id)
-          if (prev === undefined || waste > prev.waste) groups.set(id, { unit, waste })
-        }
-      }
-    }
-    const sums = new Map()
-    for (const { unit, waste } of groups.values()) {
-      sums.set(unit, (sums.get(unit) || 0) + waste)
-    }
-    const hasData = sums.size > 0
-    const value = hasData ? unitSummary(sums) : "—"
-    const note = hasData ? "按当前消耗速度估算" : "3 天内没有可估算的作废积分"
-    return tile("预计浪费", value, note)
-  }
-
   function failedTile(accounts) {
     let failed = 0
     for (const a of Array.isArray(accounts) ? accounts : []) {
@@ -264,7 +226,6 @@
     const at = finite(now) ? now : Date.now()
     return [
       expiringSoonTile(events, at),
-      wasteTile(accounts, at),
       failedTile(accounts),
     ].join("")
   }

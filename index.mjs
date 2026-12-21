@@ -3,8 +3,7 @@
 //
 // 页面在 sandbox 里运行、拿不到网络（CSP connect-src 'none'），所以数据
 // 由这一侧取、写进页面自己的文件夹；页面用 <script src="data.js"> 读取。
-import { createHash } from "node:crypto"
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { readFile, rename, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join, sep } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -18,15 +17,6 @@ const TEMP_FILE = join(DATA_DIR, ".data.js.tmp")
 // 页面上的「刷新」会重新读网关；网关自身仍可能给出一分钟内的读数。
 const REFRESH_MS = 60_000
 const REQUEST_TIMEOUT_MS = 15_000
-
-const HISTORY_FILE = "quota-expiry-history.json"
-const HISTORY_VERSION = 1
-const HISTORY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
-const HISTORY_MAX_POINTS = 2200
-const HISTORY_SAMPLE_GAP_MS = 5 * 60 * 1000
-const TREND_MAX_POINTS = 48
-const TREND_RATE_WINDOW_MS = 24 * 60 * 60 * 1000
-const TREND_MIN_SPAN_MS = 10 * 60 * 1000
 
 const FALLBACK_PROVIDERS = {
   "trae-cn": { name: "Trae CN", icon: "assets/trae.svg", whiteIcon: true },
@@ -206,7 +196,6 @@ function slimWindow(w, now = Date.now()) {
     span: num(w?.span),
     marker: num(w?.marker),
     free: w?.free === true,
-    trend: null,
   }
 }
 
@@ -250,190 +239,6 @@ async function readQuotas(base, now = Date.now()) {
   return list.map((q) => slimQuota(q, now))
 }
 
-// 轻量数值快照：只保存时间和数值，账号身份用哈希，不含明文账号信息。
-function historyHash(value) {
-  return createHash("sha1").update(value).digest("hex").slice(0, 16)
-}
-
-function emptyHistory() {
-  return { version: HISTORY_VERSION, series: {} }
-}
-
-async function loadHistory(path) {
-  try {
-    const value = JSON.parse(await readFile(path, "utf8"))
-    if (!value || typeof value !== "object" || Array.isArray(value)) return null
-    const series = value.series && typeof value.series === "object" && !Array.isArray(value.series)
-      ? value.series
-      : {}
-    return { version: HISTORY_VERSION, series }
-  } catch (e) {
-    // 首次运行时文件还不存在是正常情况；其他读取/解析失败静默跳过历史。
-    if (e?.code === "ENOENT") return emptyHistory()
-    return null
-  }
-}
-
-async function writeHistory(path, history) {
-  const temp = path + ".tmp"
-  const body = JSON.stringify({ version: HISTORY_VERSION, series: history.series }) + "\n"
-  await writeFile(temp, body, "utf8")
-  await rename(temp, path)
-}
-
-function pruneHistory(history, now) {
-  let dirty = false
-  const cutoff = now - HISTORY_RETENTION_MS
-  for (const key of Object.keys(history.series)) {
-    const raw = history.series[key]
-    const before = JSON.stringify(raw)
-    let points = (Array.isArray(raw) ? raw : [])
-      .filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))
-      .map((p) => [p[0], p[1]])
-      .sort((a, b) => a[0] - b[0])
-      .filter((p) => p[0] >= cutoff)
-    if (points.length > HISTORY_MAX_POINTS) points = points.slice(-HISTORY_MAX_POINTS)
-    if (!points.length) {
-      delete history.series[key]
-      dirty = true
-      continue
-    }
-    if (JSON.stringify(points) !== before) dirty = true
-    history.series[key] = points
-  }
-  return dirty
-}
-
-function windowSample(w) {
-  const used = num(w?.used)
-  let usedPercent = used
-  if (usedPercent === null) {
-    const amount = num(w?.amount)
-    const limit = num(w?.limit)
-    if (amount !== null && limit !== null && limit > 0) usedPercent = (amount / limit) * 100
-  }
-  if (usedPercent !== null) return { metric: "used", value: usedPercent }
-  const balance = num(w?.balance)
-  if (balance !== null) return { metric: "balance", value: balance }
-  const runsOut = num(w?.runsOut)
-  if (runsOut !== null && iso(w?.runsOutAt) !== null) return { metric: "runsOut", value: runsOut }
-  return null
-}
-
-function collectHistoryEntries(accounts) {
-  const entries = []
-  for (const account of accounts) {
-    const acctHash = historyHash([
-      str(account?.provider),
-      str(account?.user),
-      str(account?.alias),
-      str(account?.name),
-      str(account?.from),
-    ].join("|"))
-    const windows = Array.isArray(account?.windows) ? account.windows : []
-    const locals = []
-    for (let index = 0; index < windows.length; index++) {
-      const window = windows[index]
-      const sample = windowSample(window)
-      if (!sample) continue
-      const windowHash = historyHash([str(window?.name), str(window?.unit), sample.metric].join("|"))
-      locals.push({ window, index, metric: sample.metric, value: sample.value, windowHash })
-    }
-    const counts = new Map()
-    for (const local of locals) {
-      counts.set(local.windowHash, (counts.get(local.windowHash) || 0) + 1)
-    }
-    for (const local of locals) {
-      // 同一账号下窗口重名（name/unit/metric 相同）时追加窗口索引区分。
-      const suffix = counts.get(local.windowHash) > 1 ? ":" + local.index : ""
-      entries.push({ ...local, key: acctHash + ":" + local.windowHash + suffix })
-    }
-  }
-  return entries
-}
-
-function round(value, digits) {
-  const factor = 10 ** digits
-  const rounded = Math.round(value * factor) / factor
-  return rounded === 0 ? 0 : rounded
-}
-
-function downsample(points, max) {
-  if (points.length <= max) return points
-  const out = []
-  const last = points.length - 1
-  for (let i = 0; i < max; i++) {
-    out.push(points[Math.round((i * last) / (max - 1))])
-  }
-  return out
-}
-
-function computeTrend(samples, metric, now) {
-  if (!samples.length) return null
-  const cutoff = now - HISTORY_RETENTION_MS
-  const recent = samples.filter((point) => point[0] >= cutoff)
-  if (!recent.length) return null
-  const points = downsample(recent, TREND_MAX_POINTS).map(([at, value]) => [at, round(value, 2)])
-
-  // 最近 24 小时的原始样本估算每小时净变化；跨度不足 10 分钟不猜测。
-  const dayCutoff = now - TREND_RATE_WINDOW_MS
-  const day = samples.filter((point) => point[0] >= dayCutoff && point[0] <= now)
-  let rate = null
-  if (day.length >= 2) {
-    const first = day[0]
-    const last = day[day.length - 1]
-    const spanMs = last[0] - first[0]
-    if (spanMs >= TREND_MIN_SPAN_MS) {
-      rate = round((last[1] - first[1]) / (spanMs / 3600000), 4)
-    }
-  }
-  return { metric, rate, points }
-}
-
-async function updateHistoryAndTrends(accounts, now) {
-  const dirs = magpieConfigDirs()
-  if (!dirs.length) return
-  const dir = dirs[0]
-  const path = join(dir, HISTORY_FILE)
-  const history = await loadHistory(path)
-  if (!history) return
-  try {
-    await mkdir(dir, { recursive: true })
-  } catch {
-    return
-  }
-
-  let dirty = pruneHistory(history, now)
-  const entries = collectHistoryEntries(accounts)
-  const trends = new Map()
-  for (const entry of entries) {
-    let samples = history.series[entry.key]
-    if (!Array.isArray(samples)) {
-      samples = []
-      history.series[entry.key] = samples
-    }
-    const last = samples[samples.length - 1]
-    if (!last || now - last[0] >= HISTORY_SAMPLE_GAP_MS) {
-      samples.push([now, entry.value])
-      if (samples.length > HISTORY_MAX_POINTS) samples.splice(0, samples.length - HISTORY_MAX_POINTS)
-      dirty = true
-    }
-    trends.set(entry.window, computeTrend(samples, entry.metric, now))
-  }
-
-  if (dirty) {
-    try {
-      await writeHistory(path, history)
-    } catch {
-      // 历史写入失败时跳过趋势，保证主流程仍能写出 data.js。
-      return
-    }
-  }
-  for (const entry of entries) {
-    entry.window.trend = trends.get(entry.window) || null
-  }
-}
-
 let lastAccounts = null
 
 async function seedLastAccounts() {
@@ -467,11 +272,6 @@ async function doRefresh() {
   }
   if (fresh) {
     lastAccounts = fresh
-    try {
-      await updateHistoryAndTrends(fresh, now)
-    } catch {
-      // 历史只是附加信息，任何失败都不应影响主数据。
-    }
   }
   await writeData({
     generatedAt: new Date().toISOString(),
@@ -540,6 +340,5 @@ export const _internal = {
   slimWindow,
   slimQuota,
   readQuotas,
-  updateHistoryAndTrends,
   refresh,
 }

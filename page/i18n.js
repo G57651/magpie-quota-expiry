@@ -152,19 +152,13 @@
       "个账号读取失败：": "accounts failed to read: ",
       "可勾选“只看读取失败”查看。": "Select \"Only failed\" to see them.",
 
-      // 趋势与节奏
+      // 额度节奏
       "消耗偏快": "Consuming fast",
       "消耗偏慢": "Consuming slow",
       "与时间进度相当": "On pace",
       "时间进度": "Time progress",
       "厂商刻度": "Vendor marker",
       "免费额度": "Free quota",
-      "后耗尽": " until exhausted",
-      "到期时预计剩": "Projected left at expiry:",
-      "重置前可能用完": "May run out before reset",
-      "按当前速度约": "At current pace, about",
-      "后用完": " until empty",
-      "预计作废约": "Projected to expire:",
 
       // 到期时间线
       "未来 14 天到期时间线": "Expiry timeline (next 14 days)",
@@ -178,12 +172,9 @@
       "周五": "Fri",
       "周六": "Sat",
 
-      // 额外统计（功能 7）
+      // 额外统计
       "3 天内作废": "Expiring within 3 days",
-      "预计浪费": "Projected waste",
       "全部账号读取正常": "All accounts read OK",
-      "按当前消耗速度估算": "Estimated from current burn rate",
-      "3 天内没有可估算的作废积分": "No expiries within 3 days to estimate",
       "没有即将作废的积分": "No credits expiring soon",
       "可勾选“只看读取失败”查看": "Select \"Only failed\" to see them.",
 

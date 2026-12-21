@@ -225,16 +225,6 @@ function usedPercentOf(w) {
   return null
 }
 
-function safeForecast(w, now) {
-  const trend = QE.trend
-  if (!trend || typeof trend.forecast !== "function") return null
-  try {
-    return trend.forecast(w, now)
-  } catch {
-    return null
-  }
-}
-
 function eventsOf(accounts, now = Date.now()) {
   const out = []
   for (const a of accounts) {
@@ -270,7 +260,6 @@ function expiryGroupsOf(a, now = Date.now()) {
       amount: w.runsOut,
       unit: w.unit,
       provider: a.provider,
-      forecast: safeForecast(w, now),
     }))
   // 所有订阅只展示 3 天内到期的积分，3 天之后的批次不再列出。
   const future = rows.filter((e) => {
@@ -442,10 +431,8 @@ function eventLine(e) {
 }
 
 function usedCell(w, now = Date.now()) {
-  const trendHtml = QE.trend?.render ? QE.trend.render(w, now) : ""
   const paceHtml = QE.pace?.render ? QE.pace.render(w, now) : ""
-  const paceNote = paceHtml ? `<span class="note">${paceHtml}</span>` : ""
-  const extra = paceNote + trendHtml
+  const extra = paceHtml ? `<span class="note">${paceHtml}</span>` : ""
   const wallet = w.balance !== null && w.balance !== undefined && !w.amount && !w.limit
   if (w.unlimited) return `<span class="used-text">无限</span>${extra}`
   if (wallet) return `<span class="used-text">—</span>${extra}`
@@ -469,8 +456,7 @@ function usedCell(w, now = Date.now()) {
       <div class="meter ${level}"><span class="fill" style="width:${pct}%"></span>${marks}</div>
       <span class="used-text">${Math.round(used)}%</span>
     </div>
-    ${noteParts.length ? `<span class="note">${noteParts.join(" · ")}</span>` : ""}
-    ${trendHtml}`
+    ${noteParts.length ? `<span class="note">${noteParts.join(" · ")}</span>` : ""}`
 }
 
 function windowRow(w, provider, detailBelow = false, now = Date.now()) {
@@ -501,13 +487,6 @@ function windowRow(w, provider, detailBelow = false, now = Date.now()) {
     <td class="rel">${expire}</td>
     <td class="num">${balance}${kept}</td>
   </tr>`
-}
-
-function forecastWasteNote(e) {
-  const f = e?.forecast
-  if (!f || !Number.isFinite(f.waste) || f.waste < 0.5) return ""
-  const unit = typeof f.unit === "string" && f.unit ? f.unit : unitLabel(e.unit)
-  return `预计作废 ${count(f.waste)}${unit ? " " + unit : ""}`
 }
 
 function accountCard(a, now = Date.now()) {
@@ -576,12 +555,11 @@ function expiringRow(e) {
   const amount = Number.isFinite(e.amount)
     ? `${count(e.amount)}${e.unit ? " " + esc(unitLabel(e.unit)) : ""}`
     : `<span class="muted">—</span>`
-  const forecast = forecastWasteNote(e)
   return `<tr class="expiring-row">
     <td class="src">${esc(e.name || "积分")}</td>
     <td class="when">${cd(e.at)}${stamp(e.at)}</td>
     <td class="num">${amount}</td>
-    <td class="status"><span class="badge">作废</span>${forecast ? `<span class="note">${esc(forecast)}</span>` : ""}</td>
+    <td class="status"><span class="badge">作废</span></td>
   </tr>`
 }
 

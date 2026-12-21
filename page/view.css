@@ -85,7 +85,6 @@ body.compact {
 /* 次要信息隐藏；趋势图、进度条、到期表、按钮等核心数据保留 */
 .compact .card .meta,
 .compact .note,
-.compact .trend-note,
 .compact .pace-note,
 .compact .kind {
   display: none;

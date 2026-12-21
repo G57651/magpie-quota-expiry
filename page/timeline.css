@@ -101,6 +101,7 @@
   width: 100%;
   height: 48px;
   margin: 2px 0;
+  overflow: hidden;
 }
 
 .tl-bar {
@@ -109,6 +110,7 @@
   justify-content: flex-end;
   width: 14px;
   max-width: 64%;
+  max-height: 100%;
   border-radius: 3px;
   background: var(--line-soft);
   overflow: hidden;
