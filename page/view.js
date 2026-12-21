@@ -1,6 +1,8 @@
 (() => {
   const QE = (window.QE = window.QE || {})
   const DAY_MS = 86_400_000
+  // 与主页面一致：只展示 3 天内到期的积分，边界留 2 小时避免秒级时间戳漏项。
+  const EXPIRY_WINDOW_MS = 3 * DAY_MS + 2 * 3_600_000
 
   // 与 app.js 保持一致，作为宿主没给 providerName 时的中文兜底
   const PROVIDER_NAMES = {
@@ -104,7 +106,7 @@
     const groups = new Map()
     for (const w of windowsOf(a)) {
       const at = toMs(w.runsOutAt)
-      if (!Number.isFinite(at) || at < now || !finite(w.runsOut)) continue
+      if (!Number.isFinite(at) || at < now || at > now + EXPIRY_WINDOW_MS || !finite(w.runsOut)) continue
       const prev = groups.get(at)
       groups.set(at, prev === undefined ? w.runsOut : Math.max(prev, w.runsOut))
     }
@@ -195,7 +197,7 @@
   </div>`
 
   function expiringSoonTile(events, now) {
-    const end = now + 7 * DAY_MS
+    const end = now + EXPIRY_WINDOW_MS
     const sums = new Map()
     let count = 0
     for (const e of Array.isArray(events) ? events : []) {
@@ -208,7 +210,7 @@
     }
     const value = count ? unitSummary(sums) : "—"
     const note = count ? `${count} 个作废事件` : "没有即将作废的积分"
-    return tile("7 天内作废", value, note)
+    return tile("3 天内作废", value, note)
   }
 
   function wasteTile(accounts, now) {
@@ -222,7 +224,7 @@
         const key = accountKey(a)
         for (const w of windowsOf(a)) {
           const at = toMs(w.runsOutAt)
-          if (!Number.isFinite(at) || at <= now || !finite(w.runsOut)) continue
+          if (!Number.isFinite(at) || at <= now || at > now + EXPIRY_WINDOW_MS || !finite(w.runsOut)) continue
           if (!isRecord(w.trend)) continue
           let result = null
           try {
@@ -245,7 +247,7 @@
     }
     const hasData = sums.size > 0
     const value = hasData ? unitSummary(sums) : "—"
-    const note = hasData ? "按当前消耗速度估算" : "需要至少 10 分钟趋势数据"
+    const note = hasData ? "按当前消耗速度估算" : "3 天内没有可估算的作废积分"
     return tile("预计浪费", value, note)
   }
 

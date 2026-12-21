@@ -5,6 +5,8 @@
   const DAY_MS = 86_400_000
   // 已经过去一小时内的到期事件仍保留，用“已过”着色提示
   const PAST_KEEP_MS = 3_600_000
+  // 积分作废只展示 3 天内，边界与主页面一致留 2 小时余量
+  const SOON_MS = 3 * DAY_MS + 2 * 3_600_000
   const WINDOW_NAMES = {
     "Credits": "积分",
     "Extra credits": "额外积分",
@@ -181,7 +183,7 @@
           push({ at: reset, type: "reset", who, provider, win, amount: null, unit: "" })
         }
         const expire = timeOf(w.runsOutAt)
-        if (Number.isFinite(expire)) {
+        if (Number.isFinite(expire) && expire >= now && expire <= now + SOON_MS) {
           push({
             at: expire,
             type: "expire",

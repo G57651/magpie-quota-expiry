@@ -19,7 +19,7 @@
       "共 {n} 个账户（已隐藏 {hidden} 个）": "{n} accounts ({hidden} hidden)",
       "显示 {shown} / {total} 个账户": "Showing {shown} / {total} accounts",
       "显示 {shown} / {total} 个账户（已隐藏 {hidden} 个）": "Showing {shown} / {total} accounts ({hidden} hidden)",
-      "其中 {n} 个有积分会作废": "{n} with expiring credits",
+      "其中 {n} 个 3 天内有积分作废": "{n} with credits expiring within 3 days",
       "剩 {n} {unit}": "{n} {unit} left",
       "读取失败": "Read failed",
       "读取失败：": "Read failed: ",
@@ -145,9 +145,7 @@
       "状态": "Status",
       "作废": "Expiring",
       "没有已知的到期积分": "No known expiring credits",
-      "最近到期的积分（最多 3 条）": "Expiring credits (up to 3)",
       "3 天内到期的积分": "Credits expiring within 3 days",
-      "之后最近到期（最多 3 条）": "Next expiries (up to 3)",
 
       // 空态与横幅
       "没有符合筛选条件的账户。": "No accounts match the filters.",
@@ -181,11 +179,11 @@
       "周六": "Sat",
 
       // 额外统计（功能 7）
-      "7 天内作废": "Expiring within 7 days",
+      "3 天内作废": "Expiring within 3 days",
       "预计浪费": "Projected waste",
       "全部账号读取正常": "All accounts read OK",
       "按当前消耗速度估算": "Estimated from current burn rate",
-      "需要至少 10 分钟趋势数据": "Needs at least 10 minutes of trend data",
+      "3 天内没有可估算的作废积分": "No expiries within 3 days to estimate",
       "没有即将作废的积分": "No credits expiring soon",
       "可勾选“只看读取失败”查看": "Select \"Only failed\" to see them.",
 

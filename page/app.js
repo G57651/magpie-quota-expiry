@@ -245,7 +245,6 @@ function eventsOf(accounts, now = Date.now()) {
     for (const w of a.windows || []) {
       const win = windowLabel(w.name || "额度", providerId)
       if (w.resetsAt) out.push({ at: w.resetsAt, type: "reset", provider, who, win, account: a })
-      if (w.runsOutAt && !details) out.push({ at: w.runsOutAt, type: "expire", provider, who, win, amount: w.runsOut, unit: w.unit, account: a })
     }
     if (details) {
       // details 里的 name 已经在 expiryGroupsOf 里中文化，这里不再重复翻译。
@@ -273,29 +272,23 @@ function expiryGroupsOf(a, now = Date.now()) {
       provider: a.provider,
       forecast: safeForecast(w, now),
     }))
-  const future = rows.filter((e) => Number.isFinite(time(e.at)) && time(e.at) >= now)
+  // 所有订阅只展示 3 天内到期的积分，3 天之后的批次不再列出。
+  const future = rows.filter((e) => {
+    const t = time(e.at)
+    return Number.isFinite(t) && t >= now && t <= now + SOON_MS
+  })
   future.sort((x, y) => time(x.at) - time(y.at))
-  // Trae 客户端只列最近到期的 3 个积分包，这里照做。
-  if (a.provider === "trae-cn" || a.provider === "trae-global") {
-    const nearest = future.slice(0, 3)
-    if (!nearest.length) return null
-    return {
-      within: nearest,
-      later: [],
-      rows: nearest,
-      withinTitle: "最近到期的积分（最多 3 条）",
-      laterTitle: "",
-    }
-  }
-  const within = future.filter((e) => time(e.at) <= now + SOON_MS)
-  const later = future.filter((e) => time(e.at) > now + SOON_MS).slice(0, 3)
-  if (!within.length && !later.length) return null
+  // Trae 客户端只列最近到期的 3 个积分包，这里在 3 天范围内同样最多保留 3 条。
+  const within = a.provider === "trae-cn" || a.provider === "trae-global"
+    ? future.slice(0, 3)
+    : future
+  if (!within.length) return null
   return {
     within,
-    later,
-    rows: [...within, ...later],
+    later: [],
+    rows: within,
     withinTitle: `${SOON_DAYS} 天内到期的积分`,
-    laterTitle: "之后最近到期（最多 3 条）",
+    laterTitle: "",
   }
 }
 
@@ -327,7 +320,7 @@ function maxUsedOf(a) {
 function hasExpiry(a, now = Date.now()) {
   return (a.windows || []).some((w) => {
     const t = time(w.runsOutAt)
-    return Number.isFinite(t) && t >= now
+    return Number.isFinite(t) && t >= now && t <= now + SOON_MS
   })
 }
 
@@ -418,7 +411,7 @@ function statsHTML(accounts, events, now) {
   const expiring = accounts.filter((a) => hasExpiry(a, now)).length
 
   const base = [
-    tile("账户", `${accounts.length}`, expiring ? tr("其中 {n} 个有积分会作废", { n: expiring }) : "没有会作废的积分"),
+    tile("账户", `${accounts.length}`, expiring ? tr("其中 {n} 个 3 天内有积分作废", { n: expiring }) : "没有会作废的积分"),
     tile("最近重置", nextReset ? cd(nextReset.at) : "—", nextReset ? `${esc(nextReset.who)} · ${esc(tr(nextReset.win))}` : "没有已知重置时间"),
     tile("最近作废", nextExpire ? cd(nextExpire.at) : "—",
       nextExpire
