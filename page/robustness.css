@@ -1,0 +1,41 @@
+/* 功能 5：数据容错与失败账号汇总。
+   只补充三种告警横幅的边框与背景色，沿用 style.css 中 .banner 的基础样式，
+   不覆盖 .banner 本身；颜色变量在浅色/暗色主题下由 style.css 自动切换。 */
+
+.banner-error {
+  border-color: color-mix(in oklab, var(--danger) 58%, transparent);
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+}
+
+.banner-failed {
+  border-color: color-mix(in oklab, var(--danger) 40%, transparent);
+  background: color-mix(in oklab, var(--danger) 7%, transparent);
+}
+
+.banner-stale {
+  border-color: color-mix(in oklab, var(--warn) 50%, transparent);
+  background: color-mix(in oklab, var(--warn) 9%, transparent);
+}
+
+/* 长错误信息在窄窗口里折行，不撑破页面 */
+.banner-error,
+.banner-failed,
+.banner-stale {
+  overflow-wrap: anywhere;
+}
+
+/* 暗色下同样的透明度看起来偏淡，略加深背景与边框 */
+html[data-theme="dark"] .banner-error {
+  border-color: color-mix(in oklab, var(--danger) 64%, transparent);
+  background: color-mix(in oklab, var(--danger) 18%, transparent);
+}
+
+html[data-theme="dark"] .banner-failed {
+  border-color: color-mix(in oklab, var(--danger) 48%, transparent);
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+}
+
+html[data-theme="dark"] .banner-stale {
+  border-color: color-mix(in oklab, var(--warn) 55%, transparent);
+  background: color-mix(in oklab, var(--warn) 14%, transparent);
+}

@@ -68,6 +68,14 @@ h1 {
   font-size: 12.5px;
 }
 
+.head .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin-left: auto;
+}
+
 .refresh {
   flex: none;
   padding: 6px 14px;
@@ -323,6 +331,18 @@ h1 {
 
 .card .meta { margin-left: auto; }
 
+.card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.card-actions .link {
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+
 .table-wrap { overflow-x: auto; }
 
 table {
@@ -441,15 +461,15 @@ td.used { min-width: 104px; }
   overflow: hidden;
 }
 
-.meter span {
+.meter > .fill {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
 }
 
-.meter.mid span { background: var(--warn); }
-.meter.high span { background: var(--danger); }
+.meter.mid > .fill { background: var(--warn); }
+.meter.high > .fill { background: var(--danger); }
 
 .used-text { font-variant-numeric: tabular-nums; font-size: 12.5px; }
 

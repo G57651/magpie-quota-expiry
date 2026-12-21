@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>额度到期</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="trend.css">
+<link rel="stylesheet" href="pace.css">
+<link rel="stylesheet" href="timeline.css">
+<link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="robustness.css">
+<link rel="stylesheet" href="export.css">
+<link rel="stylesheet" href="view.css">
 </head>
 <body>
 <header class="head">
@@ -12,7 +19,11 @@
     <h1>额度到期</h1>
     <p id="sub" class="sub">正在读取…</p>
   </div>
-  <button id="refresh" class="refresh" type="button">刷新</button>
+  <div class="actions">
+    <button id="copy-summary" class="link" type="button">复制摘要</button>
+    <button id="print" class="link" type="button">打印</button>
+    <button id="refresh" class="refresh" type="button">刷新</button>
+  </div>
 </header>
 
 <section id="stats" class="stats" hidden></section>
@@ -44,19 +55,51 @@
       <option value="soonest">最近到期</option>
       <option value="provider">供应商</option>
       <option value="used">已用最高</option>
+      <option value="expiring">即将作废最多</option>
     </select>
   </label>
   <label class="check">
     <input type="checkbox" id="only-expiring">
     <span>只看有积分作废的账户</span>
   </label>
+  <label class="check">
+    <input type="checkbox" id="only-errors">
+    <span>只看读取失败</span>
+  </label>
   <button id="clear-filters" class="link" type="button">清除筛选</button>
   <span id="result-count" class="result-count"></span>
 </div>
 
+<details id="settings" class="settings" hidden>
+  <summary>设置</summary>
+  <div class="settings-body">
+    <label class="control settings-num">
+      <span>紧急阈值（天）</span>
+      <input id="urgent-days" type="number" min="1" max="30" step="1" inputmode="numeric">
+    </label>
+    <label class="control settings-num">
+      <span>临近阈值（天）</span>
+      <input id="soon-days" type="number" min="1" max="90" step="1" inputmode="numeric">
+    </label>
+    <label class="check">
+      <input type="checkbox" id="compact">
+      <span>紧凑模式</span>
+    </label>
+    <div id="settings-lists"></div>
+  </div>
+</details>
+
 <main id="app" class="app"></main>
 
 <script src="_magpie/bridge.js"></script>
+<script src="i18n.js"></script>
+<script src="robustness.js"></script>
+<script src="trend.js"></script>
+<script src="pace.js"></script>
+<script src="timeline.js"></script>
+<script src="settings.js"></script>
+<script src="export.js"></script>
+<script src="view.js"></script>
 <script src="data.js"></script>
 <script src="app.js" defer></script>
 </body>

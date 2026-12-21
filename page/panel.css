@@ -1,0 +1,175 @@
+:root {
+  color-scheme: light dark;
+  --qe-line: color-mix(in oklab, var(--magpie-fg, #1d1d1f) 14%, transparent);
+  --qe-line-soft: color-mix(in oklab, var(--magpie-fg, #1d1d1f) 8%, transparent);
+  --qe-muted: color-mix(in oklab, var(--magpie-fg, #1d1d1f) 58%, transparent);
+  --qe-accent: var(--magpie-accent, #0a7aff);
+  --qe-warn: #b45309;
+  --qe-danger: #b91c1c;
+}
+
+[data-theme="dark"] {
+  --qe-warn: #fbbf24;
+  --qe-danger: #f87171;
+}
+
+* { box-sizing: border-box; }
+
+/* 面板高度由内容决定，html/body 不设固定高度 */
+html, body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+
+body {
+  color: var(--magpie-fg, #1d1d1f);
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+.qe-panel {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+}
+
+.qe-events {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.qe-ev {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 6px 0 6px 10px;
+  border-left: 3px solid var(--qe-line);
+}
+
+.qe-ev.reset { border-left-color: color-mix(in oklab, var(--qe-accent) 60%, transparent); }
+.qe-ev.expire { border-left-color: var(--qe-warn); }
+.qe-ev.until { border-left-color: var(--qe-danger); }
+
+.qe-tag {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--qe-line);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.qe-tag.reset {
+  border-color: color-mix(in oklab, var(--qe-accent) 50%, transparent);
+  color: var(--qe-accent);
+}
+
+.qe-tag.expire {
+  border-color: color-mix(in oklab, var(--qe-warn) 55%, transparent);
+  color: var(--qe-warn);
+}
+
+.qe-tag.until {
+  border-color: color-mix(in oklab, var(--qe-danger) 45%, transparent);
+  color: var(--qe-danger);
+}
+
+.qe-who {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.qe-provider {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--qe-line);
+  border-radius: 999px;
+  color: var(--qe-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.qe-win {
+  min-width: 0;
+  color: var(--qe-muted);
+  overflow-wrap: anywhere;
+}
+
+.qe-amount {
+  color: var(--qe-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qe-when {
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.qe-cd {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+}
+
+.qe-cd.urgent {
+  color: var(--qe-danger);
+  font-weight: 650;
+}
+
+.qe-cd.soon { color: var(--qe-warn); }
+.qe-cd.past { color: var(--qe-muted); }
+
+.qe-abs {
+  display: block;
+  color: var(--qe-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qe-panel-empty {
+  display: grid;
+  gap: 4px;
+  padding: 12px 4px;
+  color: var(--qe-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.qe-panel-empty small {
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.qe-panel-empty.error { color: var(--qe-danger); }
+
+.qe-panel-banner {
+  padding: 6px 10px;
+  border: 1px solid color-mix(in oklab, var(--qe-warn) 45%, transparent);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--qe-warn) 10%, transparent);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* 窄面板：时间换行到左侧，避免横向溢出 */
+@media (max-width: 420px) {
+  .qe-panel { padding: 10px; }
+  .qe-when {
+    margin-left: 0;
+    text-align: left;
+    white-space: normal;
+  }
+}

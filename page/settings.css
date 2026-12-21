@@ -1,0 +1,196 @@
+/* 设置面板：折叠卡片，沿用页面卡片的边框、圆角与阴影 */
+
+.settings,
+#settings {
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--magpie-fg, #1d1d1f) 5%, transparent),
+    0 14px 34px -26px color-mix(in oklab, var(--magpie-fg, #1d1d1f) 42%, transparent);
+}
+
+.settings > summary,
+#settings > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.settings > summary::-webkit-details-marker,
+#settings > summary::-webkit-details-marker { display: none; }
+
+/* 折叠箭头：纯 CSS 三角形，展开时旋转 */
+.settings > summary::before,
+#settings > summary::before {
+  content: "";
+  flex: none;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid currentColor;
+  transition: transform 0.15s ease;
+}
+
+.settings[open] > summary::before,
+#settings[open] > summary::before { transform: rotate(90deg); }
+
+.settings > summary:hover,
+#settings > summary:hover { color: var(--accent); }
+
+.settings > summary:focus-visible,
+#settings > summary:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--accent) 55%, transparent);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+
+/* 阈值与紧凑模式控件 */
+.settings-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 10px 18px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.settings-field input[type="number"] {
+  width: 68px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--magpie-fg, #1d1d1f);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-field input[type="number"]:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+#settings input[type="checkbox"],
+.settings input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+#settings .check,
+.settings .check { font-size: 13px; }
+
+/* 平台显示 / 已置顶 / 已隐藏列表 */
+.settings-lists,
+#settings-lists {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* 列表放进 .settings-body 时占满整行，不再重复边框和内边距 */
+.settings-body > .settings-lists,
+.settings-body > #settings-lists {
+  grid-column: 1 / -1;
+  padding: 0;
+  border-top: 0;
+}
+
+.settings-group { min-width: 0; }
+
+.settings-title {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.settings-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.settings-items {
+  display: grid;
+  gap: 6px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.settings-name {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.settings-sub {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.settings-row .link {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.settings-empty {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+/* 暗色：给透明输入框一点底色，避免边界不清 */
+html[data-theme="dark"] .settings-field input[type="number"] {
+  background: color-mix(in oklab, var(--magpie-fg, #ffffff) 6%, transparent);
+}
+
+@media (max-width: 720px) {
+  .settings > summary,
+  #settings > summary { padding: 10px 12px; }
+
+  .settings-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px 12px;
+  }
+
+  .settings-lists,
+  #settings-lists { padding: 10px 12px; }
+
+  .settings-body > .settings-lists,
+  .settings-body > #settings-lists { padding: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings > summary::before,
+  #settings > summary::before { transition: none; }
+}

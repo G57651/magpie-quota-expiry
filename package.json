@@ -1,6 +1,6 @@
 {
   "name": "magpie-quota-expiry",
-  "version": "0.1.19",
+  "version": "0.2.0",
   "description": "一个页面看完所有已登录账户的额度重置时间与积分作废时间",
   "type": "module",
   "main": "./index.mjs",
@@ -15,6 +15,7 @@
     "opencode-plugin",
     "magpie-page",
     "magpie",
+    "magpie-plugin",
     "quota"
   ],
   "license": "MIT",
@@ -33,6 +34,13 @@
       "file": "page/index.html",
       "icon": "page/icon.svg"
     },
+    "panels": [
+      {
+        "slot": "usage",
+        "file": "page/panel.html",
+        "title": "最近到期"
+      }
+    ],
     "permissions": []
   }
 }

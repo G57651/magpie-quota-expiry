@@ -1,0 +1,88 @@
+/* 额度节奏：时间进度刻度、厂商刻度、节奏说明与免费额度徽标 */
+
+.meter {
+  position: relative;
+}
+
+/* 主代理会把填充条改成 .meter > .fill，但旧的 .meter span / .meter.mid span /
+   .meter.high span 规则仍会命中这里的 span，所以用更高权重显式覆盖成细竖线。 */
+.meter > span.meter-mark,
+.meter.mid > span.meter-mark,
+.meter.high > span.meter-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: block;
+  width: 2px;
+  height: 100%;
+  margin-left: -1px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--muted);
+  box-shadow: 0 0 0 1px var(--card);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.meter > span.meter-mark.time-mark,
+.meter.mid > span.meter-mark.time-mark,
+.meter.high > span.meter-mark.time-mark {
+  background: var(--muted);
+}
+
+.meter > span.meter-mark.vendor-mark,
+.meter.mid > span.meter-mark.vendor-mark,
+.meter.high > span.meter-mark.vendor-mark {
+  background: var(--warn);
+}
+
+.pace-note {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pace-note.pace-fast {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.pace-note.pace-slow {
+  color: var(--accent);
+}
+
+.pace-note.pace-even {
+  color: var(--muted);
+}
+
+.free-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+[data-theme="dark"] .meter > span.meter-mark,
+[data-theme="dark"] .meter.mid > span.meter-mark,
+[data-theme="dark"] .meter.high > span.meter-mark {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--magpie-bg, #000000) 80%, transparent);
+}
+
+@media (max-width: 720px) {
+  .pace-note,
+  .free-badge {
+    font-size: 11px;
+  }
+}
