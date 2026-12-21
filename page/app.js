@@ -95,7 +95,6 @@ let pendingPlatform = null
 let platformSig = null
 let timelineDay = ""
 let lastData = null
-let currentShownSorted = []
 
 let loading = false
 let waitingTimer = 0
@@ -473,8 +472,10 @@ function usedCell(w, now = Date.now()) {
   const noteParts = []
   if (notes.length) noteParts.push(notes.join(" · "))
   if (paceHtml) noteParts.push(paceHtml)
-  return `<div class="meter ${level}"><span class="fill" style="width:${pct}%"></span>${marks}</div>
-    <span class="used-text">${Math.round(used)}%</span>
+  return `<div class="used-row">
+      <div class="meter ${level}"><span class="fill" style="width:${pct}%"></span>${marks}</div>
+      <span class="used-text">${Math.round(used)}%</span>
+    </div>
     ${noteParts.length ? `<span class="note">${noteParts.join(" · ")}</span>` : ""}
     ${trendHtml}`
 }
@@ -535,7 +536,7 @@ function accountCard(a, now = Date.now()) {
   const expiring = groups ? expiryTable(groups) : ""
   const key = accountKey(a)
   const pinned = isPinned(a)
-  return `<article class="card">
+  return `<article class="card${pinned ? " pinned" : ""}">
     <header>
       ${providerMark(a)}
       <span class="name">${esc(accountName(a))}</span>
@@ -697,7 +698,6 @@ function render() {
 
   const shown = filteredAccounts(visible, now, events)
   const cards = sortedAccounts(shown, now)
-  currentShownSorted = cards
   if (resultCount) {
     let text
     if (shown.length === visible.length) {
@@ -718,7 +718,7 @@ function render() {
   const upcomingShown = upcoming.filter((e) => shownSet.has(e.account))
 
   const next = `<section class="next">
-    <h2>最近的到期</h2>
+    <h2>最近的到期${upcomingShown.length ? `<span class="section-count">${upcomingShown.length}</span>` : ""}</h2>
     ${upcomingShown.length
       ? `<ul class="events">${upcomingShown.slice(0, 6).map(eventLine).join("")}</ul>`
       : `<p class="muted">没有已知的重置、作废或套餐到期时间。</p>`}
@@ -732,7 +732,9 @@ function render() {
     ? `<section class="cards">${cards.map((a) => accountCard(a, now)).join("")}</section>`
     : `<section class="empty"><p>没有符合筛选条件的账户。</p></section>`
 
-  app.innerHTML = banners + next + timeline + list
+  const notices = banners ? `<div class="banners">${banners}</div>` : ""
+  const overview = `<div class="overview-grid">${next}${timeline}</div>`
+  app.innerHTML = notices + overview + list
   if (QE.i18n?.translateDom) {
     try {
       QE.i18n.translateDom(app)
@@ -918,23 +920,18 @@ if (settings?.init) {
   })
 }
 
-if (QE.exporter?.init) {
-  QE.exporter.init({
-    getState: () => ({
-      accounts: currentShownSorted,
-      generatedAt: lastData?.generatedAt || "",
-      dataError: lastData?.error || "",
-      now: Date.now(),
-      filters: {
-        query: queryInput?.value || "",
-        platform: ui.platform,
-        within: ui.within,
-        onlyExpiring: ui.onlyExpiring,
-        onlyErrors: ui.onlyErrors,
-        timelineDay,
-      },
-      ui,
-    }),
+if (settingsPanel) {
+  // 设置作为下拉面板：点击外部或按 Esc 时收起，避免挡住概览与卡片。
+  document.addEventListener("click", (event) => {
+    if (!settingsPanel.open) return
+    if (settingsPanel.contains(event.target)) return
+    settingsPanel.open = false
+  })
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !settingsPanel.open) return
+    settingsPanel.open = false
+    const summary = settingsPanel.querySelector("summary")
+    if (summary && typeof summary.focus === "function") summary.focus()
   })
 }
 

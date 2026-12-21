@@ -38,6 +38,7 @@
       // 工具栏
       "搜索": "Search",
       "账号或供应商": "Account or provider",
+      "搜索账号或供应商": "Search accounts or providers",
       "平台": "Platform",
       "全部平台": "All platforms",
       "到期": "Expiry",
@@ -54,18 +55,7 @@
       "只看有积分作废的账户": "Only accounts with expiring credits",
       "只看读取失败": "Only failed",
       "清除筛选": "Clear filters",
-      "复制摘要": "Copy summary",
-      "复制到剪贴板": "Copy to clipboard",
-      "已复制到剪贴板": "Copied to clipboard",
-      "摘要": "Summary",
-      "筛选": "Filters",
-      "打印": "Print",
-      "打印当前页": "Print this page",
       "设置": "Settings",
-      "其他": "Other",
-      "关闭": "Close",
-      "复制": "Copy",
-      "已复制": "Copied",
 
       // 设置
       "告警阈值": "Alert thresholds",
@@ -198,19 +188,6 @@
       "需要至少 10 分钟趋势数据": "Needs at least 10 minutes of trend data",
       "没有即将作废的积分": "No credits expiring soon",
       "可勾选“只看读取失败”查看": "Select \"Only failed\" to see them.",
-
-      // 导出弹窗（功能 6）
-      "额度到期摘要": "Quota expiry summary",
-      "账户明细": "Account details",
-      "生成时间": "Generated at",
-      "账户数量": "Accounts",
-      "到期范围": "Expiry range",
-      "时间线日期": "Timeline date",
-      "无（全部账户）": "None (all accounts)",
-      "未知": "Unknown",
-      "（没有额度窗口）": "(No quota windows)",
-      "当前环境无法自动写入剪贴板，请全选下面的文本后复制。": "Clipboard isn't available; select the text below and copy it.",
-      "请在下方手动复制：": "Copy manually below:",
 
       // 面板（功能 8）
       "没有可显示的到期事件": "No upcoming events",
