@@ -32,8 +32,11 @@ const str = (v) => (typeof v === "string" ? v : "")
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null)
 
 // magpie 的配置目录：供应商名称和图标从这里读，登录凭据不读。
+// 宿主传给 server 钩子的 input.directory 是 magpie 实际使用的配置目录（含便携版），优先用它。
+let hostConfigDir = ""
 function magpieConfigDirs() {
   const dirs = []
+  if (hostConfigDir) dirs.push(hostConfigDir)
   if (process.env.MAGPIE_CONFIG_HOME) dirs.push(process.env.MAGPIE_CONFIG_HOME)
   if (process.env.XDG_CONFIG_HOME) dirs.push(join(process.env.XDG_CONFIG_HOME, "magpie"))
   dirs.push(join(homedir(), ".config", "magpie"))
@@ -44,27 +47,41 @@ function magpieConfigDirs() {
 async function providerInfoMap() {
   const paths = magpieConfigDirs().map((dir) => join(dir, "plugin-providers.json"))
   const providers = []
+  const remember = (value, key) => {
+    if (!value || typeof value !== "object") return
+    const id = str(value.id).trim() || key
+    if (!id) return
+    providers.push({ id, name: str(value.name).trim(), icon: str(value.icon).trim() })
+  }
   for (const path of paths) {
     try {
       const value = JSON.parse(await readFile(path, "utf8"))
-      if (Array.isArray(value)) providers.push(...value)
+      // 旧版是数组，新版可能是以 id 为键的对象，两种都接受。
+      if (Array.isArray(value)) {
+        for (const provider of value) remember(provider)
+      } else if (value && typeof value === "object") {
+        for (const [key, provider] of Object.entries(value)) remember(provider, key)
+      }
     } catch {
       // Provider metadata is optional.
     }
   }
   const byId = new Map()
   for (const provider of providers) {
-    if (!provider?.id || byId.has(provider.id)) continue
-    byId.set(provider.id, {
-      name: str(provider.name) || str(provider.id),
-      icon: str(provider.icon),
-    })
+    const previous = byId.get(provider.id)
+    if (!previous) {
+      byId.set(provider.id, { name: provider.name, icon: provider.icon })
+    } else {
+      if (!previous.name && provider.name) previous.name = provider.name
+      if (!previous.icon && provider.icon) previous.icon = provider.icon
+    }
   }
 
   for (const [id, current] of byId) {
     const fallback = FALLBACK_PROVIDERS[id]
     const icon = await dataUri(current.icon, fallback) || await dataUri(fallback?.icon, fallback)
-    byId.set(id, { name: str(fallback?.name) || current.name, icon })
+    // 配置里的名称优先；没给名称时才用内置名称，最后退回 id。
+    byId.set(id, { name: current.name || str(fallback?.name) || id, icon })
   }
   for (const [id, fallback] of Object.entries(FALLBACK_PROVIDERS)) {
     if (byId.has(id)) continue
@@ -113,9 +130,26 @@ async function dataUri(value, options = {}) {
   }
 }
 
+// 时间可以是 ISO 字符串，也可以是以秒或毫秒为单位的时间戳。
 function iso(v) {
-  if (!v) return null
-  const d = new Date(v)
+  if (v === null || v === undefined || v === "") return null
+  let ms
+  if (typeof v === "number") {
+    ms = v < 1e12 ? v * 1000 : v
+  } else if (typeof v === "string") {
+    const trimmed = v.trim()
+    if (!trimmed) return null
+    if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+      const n = Number(trimmed)
+      ms = n < 1e12 ? n * 1000 : n
+    } else {
+      ms = Date.parse(trimmed)
+    }
+  } else {
+    return null
+  }
+  if (!Number.isFinite(ms)) return null
+  const d = new Date(ms)
   return Number.isNaN(d.getTime()) ? null : d.toISOString()
 }
 
@@ -128,11 +162,14 @@ function gatewayBase() {
   return "http://" + hostPort
 }
 
-function slimWindow(w) {
+function slimWindow(w, now = Date.now()) {
+  const resetSecs = num(w?.resetSecs)
+  // 规范允许只给 resetSecs（距现在多少秒），换算成绝对时刻交给页面。
+  const resetsAt = iso(w?.resetsAt) || (resetSecs !== null && resetSecs > 0 ? iso(now + resetSecs * 1000) : null)
   return {
     name: str(w?.name),
     used: num(w?.used),
-    resetsAt: iso(w?.resetsAt),
+    resetsAt,
     runsOutAt: iso(w?.runsOutAt),
     runsOut: num(w?.runsOut),
     outlasts: num(w?.outlasts),
@@ -150,7 +187,7 @@ function slimWindow(w) {
 }
 
 // 只留下页面要用的字段：不把整份报告（含请求、计费细节）交给页面。
-function slimQuota(q) {
+function slimQuota(q, now = Date.now()) {
   return {
     provider: str(q?.provider),
     name: str(q?.name),
@@ -162,7 +199,7 @@ function slimQuota(q) {
     until: iso(q?.until),
     renew: str(q?.renew),
     error: str(q?.error || q?.readError),
-    windows: Array.isArray(q?.windows) ? q.windows.map(slimWindow) : [],
+    windows: Array.isArray(q?.windows) ? q.windows.map((w) => slimWindow(w, now)) : [],
   }
 }
 
@@ -186,7 +223,8 @@ async function readQuotas(base) {
   const body = await res.json()
   const list = Array.isArray(body?.data) ? body.data : []
   // 批次由 Trae / WorkBuddy 插件自己写成只展示的额度窗口，这里只读网关。
-  return list.map(slimQuota)
+  const now = Date.now()
+  return list.map((q) => slimQuota(q, now))
 }
 
 let lastAccounts = null
@@ -197,7 +235,7 @@ async function writeData(payload) {
   await rename(TEMP_FILE, DATA_FILE)
 }
 
-async function refresh() {
+async function doRefresh() {
   let error = null
   try {
     const [accounts, providers] = await Promise.all([readQuotas(gatewayBase()), providerInfoMap()])
@@ -212,6 +250,24 @@ async function refresh() {
   })
 }
 
+// 同一时间只跑一次取数；期间又被要求刷新（例如宿主刚传进配置目录）就再跑一遍。
+let pendingRefresh = null
+let refreshAgain = false
+function refresh() {
+  if (pendingRefresh) {
+    refreshAgain = true
+    return pendingRefresh
+  }
+  pendingRefresh = doRefresh().finally(() => {
+    pendingRefresh = null
+    if (refreshAgain) {
+      refreshAgain = false
+      refresh().catch((e) => console.error("quota-expiry:", e))
+    }
+  })
+  return pendingRefresh
+}
+
 // 页面被打开时 magpie 会启动插件宿主；模块加载即开始取数。
 refresh().catch((e) => console.error("quota-expiry:", e))
 setInterval(() => {
@@ -221,5 +277,13 @@ setInterval(() => {
 // 页面附属的宿主模块，没有要登录的供应商；导出空钩子即可。
 export default {
   id: "quota-expiry",
-  server: async () => ({}),
+  server: async (input) => {
+    const dir = str(input?.directory).trim()
+    if (dir && dir !== hostConfigDir) {
+      hostConfigDir = dir
+      // 配置目录可能决定供应商名称和图标，拿到后立刻用正确目录再读一次。
+      refresh().catch((e) => console.error("quota-expiry:", e))
+    }
+    return {}
+  },
 }

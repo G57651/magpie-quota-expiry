@@ -5,6 +5,8 @@ const SOON_DAYS = 3
 // 厂商的到期时刻带秒，给第 3 天边界留 2 小时，避免刚好跨过 72 小时的条目被漏掉。
 const SOON_MS = SOON_DAYS * DAY_MS + 2 * 3_600_000
 const FUTURE_WINDOW_MS = 60 * 60 * 1000 // 过期事件已过去一小时内仍列出
+// 宿主每 60 秒刷新一次；超过这个时间还没更新，说明宿主可能已经停了。
+const STALE_MS = 3 * 60 * 1000
 const WINDOW_NAMES = {
   "Credits": "积分",
   "Extra credits": "额外积分",
@@ -68,6 +70,8 @@ const resultCount = document.getElementById("result-count")
 let loading = false
 let waitingTimer = 0
 let waitAttempts = 0
+let loadedOptions = {}
+let prefsTimer = 0
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
@@ -78,6 +82,14 @@ const count = (n) => {
 }
 
 const time = (value) => (value ? new Date(value).getTime() : NaN)
+const isNum = (v) => typeof v === "number" && Number.isFinite(v)
+// 规范说厂商只给 amount/limit 时，用量按它们算（1000 用了 370 就是 37%）。
+function usedPercent(w) {
+  if (!w) return NaN
+  if (isNum(w.used)) return w.used
+  if (isNum(w.amount) && isNum(w.limit) && w.limit > 0) return (w.amount / w.limit) * 100
+  return NaN
+}
 const unitLabel = (unit) => UNIT_NAMES[String(unit ?? "").toLowerCase()] || String(unit ?? "")
 const windowLabel = (name, provider) => {
   const names = provider === "workbuddy" || provider === "workbuddy-ai" ? WORKBUDDY_WINDOW_NAMES : WINDOW_NAMES
@@ -115,8 +127,9 @@ function fmtWhen(value, short = false) {
 function fmtRel(value) {
   const t = time(value)
   if (!Number.isFinite(t)) return ""
-  const past = t < Date.now()
-  const ms = Math.abs(t - Date.now())
+  const now = Date.now()
+  const past = t < now
+  const ms = Math.abs(t - now)
   const days = Math.floor(ms / DAY_MS)
   const hours = Math.floor((ms % DAY_MS) / 3_600_000)
   const minutes = Math.floor((ms % 3_600_000) / 60_000)
@@ -138,6 +151,14 @@ function urgency(value) {
   if (ms < DAY_MS) return "urgent"
   if (ms < 7 * DAY_MS) return "soon"
   return ""
+}
+
+function fmtAge(ms) {
+  const minutes = Math.floor(ms / 60_000)
+  if (minutes < 60) return `${Math.max(1, minutes)} 分钟`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 48) return `${hours} 小时 ${minutes % 60} 分钟`
+  return `${Math.floor(hours / 24)} 天 ${hours % 24} 小时`
 }
 
 function cd(value) {
@@ -185,13 +206,13 @@ function eventsOf(accounts) {
     const details = expiryGroupsOf(a)?.rows ?? null
     for (const w of a.windows || []) {
       const win = windowLabel(w.name || "额度", providerId)
-      if (w.resetsAt) out.push({ at: w.resetsAt, type: "reset", provider, who, win })
-      if (w.runsOutAt && !details) out.push({ at: w.runsOutAt, type: "expire", provider, who, win, amount: w.runsOut, unit: w.unit })
+      if (w.resetsAt) out.push({ at: w.resetsAt, type: "reset", provider, who, win, account: a })
+      if (w.runsOutAt && !details) out.push({ at: w.runsOutAt, type: "expire", provider, who, win, amount: w.runsOut, unit: w.unit, account: a })
     }
     if (details) {
-      for (const e of details) out.push({ at: e.at, type: "expire", provider, who, win: e.name, amount: e.amount, unit: e.unit })
+      for (const e of details) out.push({ at: e.at, type: "expire", provider, who, win: e.name, amount: e.amount, unit: e.unit, account: a })
     }
-    if (a.until) out.push({ at: a.until, type: "until", provider, who, win: "" })
+    if (a.until) out.push({ at: a.until, type: "until", provider, who, win: "", account: a })
   }
   return out
     .filter((e) => Number.isFinite(time(e.at)))
@@ -232,13 +253,17 @@ function expiryGroupsOf(a, now = Date.now()) {
   }
 }
 
-function soonestOf(a) {
+function soonestOf(a, now = Date.now()) {
   const times = []
-  for (const w of a.windows || []) {
-    if (w.resetsAt) times.push(time(w.resetsAt))
-    if (w.runsOutAt) times.push(time(w.runsOutAt))
+  const push = (value) => {
+    const t = time(value)
+    if (Number.isFinite(t) && t >= now) times.push(t)
   }
-  if (a.until) times.push(time(a.until))
+  for (const w of a.windows || []) {
+    push(w.resetsAt)
+    push(w.runsOutAt)
+  }
+  push(a.until)
   return times.length ? Math.min(...times) : Infinity
 }
 
@@ -247,19 +272,24 @@ function maxUsedOf(a) {
   for (const w of a.windows || []) {
     const wallet = w.balance !== null && w.balance !== undefined && !w.amount && !w.limit
     if (wallet || w.unlimited) continue
-    if (Number.isFinite(w.used)) max = Math.max(max, w.used)
+    const used = usedPercent(w)
+    if (Number.isFinite(used)) max = Math.max(max, used)
   }
   return max
 }
 
-const hasExpiry = (a) => (a.windows || []).some((w) => w.runsOutAt)
+// 只算还没作废的积分；已经过期的截止时间不该让账户一直留在“有积分会作废”里。
+const hasExpiry = (a, now = Date.now()) => (a.windows || []).some((w) => {
+  const t = time(w.runsOutAt)
+  return Number.isFinite(t) && t >= now
+})
 
-// 账户上最早的一个到期时刻；没有就返回 Infinity，排在最后。
-function nextExpiryOf(a) {
+// 账户上最早的一个未来到期时刻；没有就返回 Infinity，排在最后。
+function nextExpiryOf(a, now = Date.now()) {
   let at = Infinity
   for (const w of a.windows || []) {
     const t = time(w.runsOutAt)
-    if (Number.isFinite(t) && t < at) at = t
+    if (Number.isFinite(t) && t >= now && t < at) at = t
   }
   return at
 }
@@ -271,14 +301,14 @@ function filteredAccounts(accounts, now = Date.now()) {
   const days = Number(withinSelect?.value || 0)
   const limit = days > 0 ? now + days * DAY_MS : Infinity
   return accounts.filter((a) => {
-    if (onlyExpiring.checked && !hasExpiry(a)) return false
+    if (onlyExpiring.checked && !hasExpiry(a, now)) return false
     if (platform && a.provider !== platform) return false
     if (q) {
       const hay = [accountName(a), a.providerName, a.provider, a.name, a.plan].join(" ").toLowerCase()
       if (!hay.includes(q)) return false
     }
     if (days > 0) {
-      const at = nextExpiryOf(a)
+      const at = nextExpiryOf(a, now)
       if (!(at <= limit)) return false
     }
     return true
@@ -286,18 +316,25 @@ function filteredAccounts(accounts, now = Date.now()) {
 }
 
 // 平台下拉只列出当前真的有的供应商，换数据后保留用户的选择。
+let platformSignature = null
+let pendingPlatform = null
 function fillPlatforms(accounts) {
   if (!platformSelect) return
-  const keep = platformSelect.value
+  const keep = pendingPlatform ?? platformSelect.value
   const seen = new Map()
   for (const a of accounts) {
     if (!a.provider) continue
     if (!seen.has(a.provider)) seen.set(a.provider, providerName(a))
   }
   const options = [...seen.entries()].sort((x, y) => x[1].localeCompare(y[1], "zh-CN"))
-  platformSelect.innerHTML = `<option value="">全部平台</option>` +
-    options.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("")
+  const signature = options.map(([id, name]) => `${id}\u0000${name}`).join("\u0001")
+  if (signature !== platformSignature) {
+    platformSignature = signature
+    platformSelect.innerHTML = `<option value="">全部平台</option>` +
+      options.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("")
+  }
   platformSelect.value = seen.has(keep) ? keep : ""
+  pendingPlatform = null
 }
 
 function clearFilters() {
@@ -321,7 +358,7 @@ function statsHTML(accounts, events) {
   const nextReset = events.find((e) => e.type === "reset" && time(e.at) >= now)
   const nextExpire = events.find((e) => e.type === "expire" && time(e.at) >= now)
   const soon = events.filter((e) => time(e.at) >= now && time(e.at) - now < DAY_MS).length
-  const expiring = accounts.filter(hasExpiry).length
+  const expiring = accounts.filter((a) => hasExpiry(a, now)).length
 
   return [
     tile("账户", `${accounts.length}`, expiring ? `其中 ${expiring} 个有积分会作废` : "没有会作废的积分"),
@@ -339,7 +376,8 @@ function eventLine(e) {
   const [label, cls] = tags[e.type]
   const amount = e.type === "expire" && Number.isFinite(e.amount) ? ` · 剩 ${count(e.amount)}${e.unit ? " " + esc(unitLabel(e.unit)) : ""}` : ""
   const provider = e.provider && e.provider !== e.who ? `<span class="win">${esc(e.provider)}</span>` : ""
-  const win = e.win ? windowLabel(e.win, e.provider) : ""
+  // eventsOf 已经把窗口名换成中文，这里不要再换一次。
+  const win = e.win || ""
   return `<li class="ev ${cls}">
     <span class="tag ${cls}">${label}</span>
     <span class="who">${esc(e.who)}</span>
@@ -356,16 +394,17 @@ function usedCell(w) {
   // A text-only window ("50 RPM · 2,000,000 TPM") has no share to draw;
   // the vendor's own words are the whole reading.
   if (w.text && w.display) return `<span class="used-text muted text">${esc(w.display)}</span>`
-  if (!Number.isFinite(w.used)) return `<span class="used-text">—</span>`
+  const used = usedPercent(w)
+  if (!Number.isFinite(used)) return `<span class="used-text">—</span>`
 
-  const pct = Math.min(100, Math.max(0, w.used))
+  const pct = Math.min(100, Math.max(0, used))
   const level = pct >= 90 ? "high" : pct >= 75 ? "mid" : "low"
   const notes = []
   if (w.display) notes.push(esc(w.display))
   if (w.aside) notes.push("不影响使用")
   if (w.credits) notes.push("用完可继续用积分")
   return `<div class="meter ${level}"><span style="width:${pct}%"></span></div>
-    <span class="used-text">${Math.round(w.used)}%</span>
+    <span class="used-text">${Math.round(used)}%</span>
     ${notes.length ? `<span class="note">${notes.join(" · ")}</span>` : ""}`
 }
 
@@ -460,7 +499,7 @@ function expiringRow(e) {
     ? `${count(e.amount)}${e.unit ? " " + esc(unitLabel(e.unit)) : ""}`
     : `<span class="muted">—</span>`
   return `<tr class="expiring-row">
-    <td class="src">${esc(windowLabel(e.name || "积分", e.provider))}</td>
+    <td class="src">${esc(e.name || "积分")}</td>
     <td class="when">${cd(e.at)}${stamp(e.at)}</td>
     <td class="num">${amount}</td>
     <td class="status"><span class="badge">作废</span></td>
@@ -469,14 +508,23 @@ function expiringRow(e) {
 
 function sortedAccounts(accounts) {
   const list = [...accounts]
+  const now = Date.now()
   switch (sortSelect.value) {
     case "provider":
-      return list.sort((x, y) => (x.provider || "").localeCompare(y.provider || "") || accountName(x).localeCompare(accountName(y)))
+      return list.sort((x, y) =>
+        providerName(x).localeCompare(providerName(y), "zh-CN") ||
+        accountName(x).localeCompare(accountName(y), "zh-CN"))
     case "used":
       return list.sort((x, y) => maxUsedOf(y) - maxUsedOf(x))
     default:
-      return list.sort((x, y) => soonestOf(x) - soonestOf(y))
+      return list.sort((x, y) => soonestOf(x, now) - soonestOf(y, now))
   }
+}
+
+function scheduleRetry() {
+  clearTimeout(waitingTimer)
+  waitingTimer = setTimeout(loadData, Math.min(RETRY_MS * 2 ** waitAttempts, 30_000))
+  waitAttempts += 1
 }
 
 function waiting(message) {
@@ -485,9 +533,7 @@ function waiting(message) {
     <h2>正在等待额度数据</h2>
     <p>${esc(message || "插件宿主启动后会写入 page/data.js。")}</p>
   </section>`
-  clearTimeout(waitingTimer)
-  waitingTimer = setTimeout(loadData, Math.min(RETRY_MS * 2 ** waitAttempts, 30_000))
-  waitAttempts += 1
+  scheduleRetry()
 }
 
 function render() {
@@ -500,7 +546,6 @@ function render() {
     return
   }
   clearTimeout(waitingTimer)
-  waitAttempts = 0
 
   const accounts = Array.isArray(data.accounts) ? data.accounts : null
   const generated = fmtAbs(data.generatedAt) || "未知时间"
@@ -515,13 +560,13 @@ function render() {
       <section class="empty">
         <div class="spinner" aria-hidden="true"></div>
         <h2>正在等待额度数据</h2>
-        <p>确认 magpie 的网关正在运行；页面每 30 秒会再试一次。</p>
+        <p>确认 magpie 的网关正在运行；页面会自动重试。</p>
       </section>`
-    clearTimeout(waitingTimer)
-    waitingTimer = setTimeout(loadData, Math.min(RETRY_MS * 2 ** waitAttempts, 30_000))
-    waitAttempts += 1
+    // 还没拿到任何读数时保留退避计数，不要每次重试都从 2 秒重来。
+    scheduleRetry()
     return
   }
+  waitAttempts = 0
 
   const events = eventsOf(accounts)
   const now = Date.now()
@@ -532,9 +577,13 @@ function render() {
   toolbar.hidden = false
   fillPlatforms(accounts)
 
-  const banner = data.error
-    ? `<div class="banner">上次读取失败：${esc(data.error)}。下面是上一次的读数。</div>`
-    : ""
+  const banners = []
+  if (data.error) banners.push(`<div class="banner">上次读取失败：${esc(data.error)}。下面是上一次的读数。</div>`)
+  const generatedMs = time(data.generatedAt)
+  if (Number.isFinite(generatedMs) && now - generatedMs > STALE_MS) {
+    banners.push(`<div class="banner">数据已 ${fmtAge(now - generatedMs)}未更新（生成于 ${esc(generated)}），插件宿主可能已停止；页面会自动重试。</div>`)
+  }
+  const banner = banners.join("")
 
   const shown = filteredAccounts(accounts, now)
   if (resultCount) {
@@ -543,9 +592,9 @@ function render() {
       : `显示 ${shown.length} / ${accounts.length} 个账户`
   }
 
-  // 顶部“最近的到期”跟着筛选走，只列当前看得到的账户。
-  const shownWho = new Set(shown.map((a) => accountName(a)))
-  const upcomingShown = upcoming.filter((e) => shownWho.has(e.who))
+  // 顶部“最近的到期”跟着筛选走，只列当前看得到的账户（按账户对象判断，避免同名账号串台）。
+  const shownSet = new Set(shown)
+  const upcomingShown = upcoming.filter((e) => shownSet.has(e.account))
 
   const next = `<section class="next">
     <h2>最近的到期</h2>
@@ -587,22 +636,70 @@ function tick() {
   }
 }
 
+const hasOption = (select, value) => Array.from(select?.options || []).some((o) => o.value === value)
+
+// 排序和筛选偏好保存在插件自己的选项里（magpie.options），下次打开自动恢复。
+async function restorePrefs() {
+  const store = window.magpie?.options
+  if (!store?.get) return
+  try {
+    const opts = await store.get()
+    if (!opts || typeof opts !== "object") return
+    loadedOptions = opts
+    const ui = opts.ui
+    if (!ui || typeof ui !== "object") return
+    if (typeof ui.sort === "string" && hasOption(sortSelect, ui.sort)) sortSelect.value = ui.sort
+    if (typeof ui.within === "string" && hasOption(withinSelect, ui.within)) withinSelect.value = ui.within
+    onlyExpiring.checked = ui.onlyExpiring === true
+    if (typeof ui.platform === "string" && ui.platform) pendingPlatform = ui.platform
+  } catch {
+    // 没有 bridge 或读取失败时用默认值
+  }
+}
+
+function savePrefs() {
+  const store = window.magpie?.options
+  if (!store?.set) return
+  clearTimeout(prefsTimer)
+  prefsTimer = setTimeout(() => {
+    const ui = {
+      sort: sortSelect.value,
+      platform: platformSelect.value,
+      within: withinSelect.value,
+      onlyExpiring: onlyExpiring.checked,
+    }
+    Promise.resolve(store.set({ ...loadedOptions, ui }))
+      .then((saved) => {
+        if (saved && typeof saved === "object") loadedOptions = saved
+      })
+      .catch(() => {})
+  }, 1000)
+}
+
 async function start() {
   try {
     await Promise.resolve(window.magpie?.ready).catch(() => {})
   } catch {
     // 不在 magpie 里打开时没有 bridge，页面照样能画
   }
+  await restorePrefs()
   render()
-  setInterval(loadData, POLL_MS)
-  setInterval(tick, 1000)
+  setInterval(() => {
+    if (!document.hidden) loadData()
+  }, POLL_MS)
+  setInterval(() => {
+    if (!document.hidden) tick()
+  }, 1000)
+  document.addEventListener?.("visibilitychange", () => {
+    if (!document.hidden) loadData()
+  })
 }
 
 refreshButton.addEventListener("click", loadData)
-sortSelect.addEventListener("change", render)
-onlyExpiring.addEventListener("change", render)
+sortSelect.addEventListener("change", () => { render(); savePrefs() })
+onlyExpiring.addEventListener("change", () => { render(); savePrefs() })
 queryInput.addEventListener("input", render)
-platformSelect.addEventListener("change", render)
-withinSelect.addEventListener("change", render)
-clearButton.addEventListener("click", clearFilters)
+platformSelect.addEventListener("change", () => { render(); savePrefs() })
+withinSelect.addEventListener("change", () => { render(); savePrefs() })
+clearButton.addEventListener("click", () => { clearFilters(); savePrefs() })
 start()
