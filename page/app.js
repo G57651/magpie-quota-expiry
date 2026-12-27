@@ -54,7 +54,25 @@ const PROVIDER_ICONS = {}
 
 const QE = window.QE || {}
 const settings = QE.settings || null
-const tr = (text, params) => (QE.i18n && typeof QE.i18n.t === "function" ? QE.i18n.t(text, params) : text)
+const tr = (text, params) => {
+  try {
+    if (QE.i18n && typeof QE.i18n.t === "function") return QE.i18n.t(text, params)
+  } catch {
+    // i18n 失败时退回原文与占位符替换
+  }
+  if (params === null || params === undefined) return text
+  return String(text).replace(/\{(\w+)\}/g, (match, key) =>
+    Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match)
+}
+
+const langEn = () => {
+  try {
+    return !!(QE.i18n && typeof QE.i18n.lang === "function" && QE.i18n.lang() === "en")
+  } catch {
+    return false
+  }
+}
+const locale = () => (langEn() ? "en-US" : "zh-CN")
 
 const app = document.getElementById("app")
 const sub = document.getElementById("sub")
@@ -111,7 +129,12 @@ const count = (n) => {
 }
 
 const time = (value) => (value ? new Date(value).getTime() : NaN)
-const unitLabel = (unit) => UNIT_NAMES[String(unit ?? "").toLowerCase()] || String(unit ?? "")
+const unitLabel = (unit) => {
+  const raw = String(unit ?? "").trim()
+  if (!raw) return ""
+  if (langEn()) return raw
+  return UNIT_NAMES[raw.toLowerCase()] || raw
+}
 const windowLabel = (name, provider) => {
   const names = provider === "workbuddy" || provider === "workbuddy-ai" ? WORKBUDDY_WINDOW_NAMES : WINDOW_NAMES
   return names[name] || name
@@ -122,7 +145,7 @@ function fmtAbs(value) {
   if (!value) return ""
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return ""
-  return d.toLocaleString("zh-CN", {
+  return d.toLocaleString(locale(), {
     year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
   })
@@ -140,8 +163,8 @@ function fmtWhen(value, short = false) {
     ? { month: "2-digit", day: "2-digit" }
     : { year: "numeric", month: "2-digit", day: "2-digit" }
   return {
-    day: d.toLocaleDateString("zh-CN", opts),
-    time: d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }),
+    day: d.toLocaleDateString(locale(), opts),
+    time: d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }),
   }
 }
 
@@ -156,11 +179,11 @@ function fmtRel(value) {
   const minutes = Math.floor((ms % 3_600_000) / 60_000)
   const seconds = Math.floor((ms % 60_000) / 1000)
   let text
-  if (days) text = `${days} 天 ${hours} 小时`
-  else if (hours) text = `${hours} 小时 ${minutes} 分`
-  else if (minutes) text = `${minutes} 分 ${seconds} 秒`
-  else text = `${seconds} 秒`
-  return past ? `已过 ${text}` : `${text}后`
+  if (days) text = tr("{d} 天 {h} 小时", { d: days, h: hours })
+  else if (hours) text = tr("{h} 小时 {m} 分", { h: hours, m: minutes })
+  else if (minutes) text = tr("{m} 分 {s} 秒", { m: minutes, s: seconds })
+  else text = tr("{s} 秒", { s: seconds })
+  return past ? tr("已过 {span}", { span: text }) : tr("{span}后", { span: text })
 }
 
 // 剩余时间越短颜色越重；阈值由设置面板控制，每秒随 tick 重新判定
@@ -211,7 +234,15 @@ function providerMark(a, className = "provider") {
   return `<span class="${className}${icon ? " with-icon" : ""}">${image}${esc(providerName(a))}</span>`
 }
 
-const accountKey = (a) => (settings ? settings.accountKey(a) : [a?.provider, a?.user, a?.alias, a?.name, a?.from].map((x) => encodeURIComponent(String(x ?? ""))).join("|"))
+const encodePart = (x) => {
+  try {
+    return encodeURIComponent(String(x ?? ""))
+  } catch {
+    return ""
+  }
+}
+
+const accountKey = (a) => (settings ? settings.accountKey(a) : [a?.provider, a?.user, a?.alias, a?.name, a?.from].map(encodePart).join("|"))
 
 const isHidden = (a) => (settings ? settings.isHidden(a, ui) : ui.hidden.includes(accountKey(a)) || ui.hiddenProviders.includes(a?.provider))
 const isPinned = (a) => (settings ? settings.isPinned(a, ui) : ui.pinned.includes(accountKey(a)))
@@ -447,8 +478,8 @@ function usedCell(w, now = Date.now()) {
   const marks = QE.pace?.marksHTML ? QE.pace.marksHTML(w, now) : ""
   const notes = []
   if (w.display) notes.push(esc(w.display))
-  if (w.aside) notes.push("不影响使用")
-  if (w.credits) notes.push("用完可继续用积分")
+  if (w.aside) notes.push(esc(tr("不影响使用")))
+  if (w.credits) notes.push(esc(tr("用完可继续用积分")))
   const noteParts = []
   if (notes.length) noteParts.push(notes.join(" · "))
   if (paceHtml) noteParts.push(paceHtml)
@@ -464,11 +495,14 @@ function windowRow(w, provider, detailBelow = false, now = Date.now()) {
     ? `${cd(w.resetsAt)}${stamp(w.resetsAt, "", true)}`
     : `<span class="muted">不重置</span>`
 
+  // 积分作废列同样只显示 3 天内的到期；范围外的窗口不给出日期或倒计时。
+  const runsOutT = time(w.runsOutAt)
+  const soon = Number.isFinite(runsOutT) && runsOutT >= now && runsOutT <= now + SOON_MS
   let expire = `<span class="muted">—</span>`
-  if (w.runsOutAt && detailBelow) {
+  if (soon && detailBelow) {
     // 每个批次已经在下面逐条列出，汇总再写一次最早的日期会像多出一笔。
     expire = `<span class="muted">见下方明细</span>`
-  } else if (w.runsOutAt) {
+  } else if (soon) {
     expire = `${cd(w.runsOutAt)}${stamp(w.runsOutAt, "", true)}`
   }
 
@@ -477,7 +511,7 @@ function windowRow(w, provider, detailBelow = false, now = Date.now()) {
     : `<span class="muted">—</span>`
   // 重置后仍保留的额度：写在余额下面，说明这笔不会随重置消失。
   const kept = Number.isFinite(w.outlasts) && w.outlasts > 0
-    ? `<span class="note">重置后保留 ${count(w.outlasts)}${w.unit ? " " + esc(unitLabel(w.unit)) : ""}</span>`
+    ? `<span class="note">${esc(tr("重置后保留"))} ${count(w.outlasts)}${w.unit ? " " + esc(unitLabel(w.unit)) : ""}</span>`
     : ""
 
   return `<tr>
@@ -501,7 +535,8 @@ function accountCard(a, now = Date.now()) {
   const shown = new Set((groups?.rows || []).map((e) => `${e.at}\n${e.amount}`))
   const windows = (a.windows || []).filter((w) =>
     !(batchRow(w) && (BATCH_PROVIDERS.has(a.provider) || shown.has(`${w.runsOutAt}\n${w.runsOut}`))))
-  const batchesListed = windows.some((w) => !batchRow(w)) && (a.windows || []).some(batchRow)
+  // 只有下方实际渲染了到期明细时才引用“见下方明细”。
+  const batchesListed = !!groups && windows.some((w) => !batchRow(w)) && (a.windows || []).some(batchRow)
   const rows = windows.map((w) => windowRow(w, a.provider, batchesListed && !batchRow(w), now)).join("") ||
     `<tr><td colspan="5" class="muted">这个账号没有给出额度窗口</td></tr>`
   const error = a.error ? `<tr><td colspan="5" class="muted">${esc(tr("读取失败："))}${esc(a.error)}</td></tr>` : ""
@@ -697,7 +732,7 @@ function render() {
 
   const timeline = QE.timeline?.render ? QE.timeline.render(events, { selectedDay: timelineDay, now }) : ""
   const banners = QE.robustness?.banners
-    ? QE.robustness.banners({ data, accounts, now })
+    ? QE.robustness.banners({ data, accounts: visible, now })
     : (data.error ? `<div class="banner">上次读取失败：${esc(data.error)}。下面是上一次的读数。</div>` : "")
   const list = cards.length
     ? `<section class="cards">${cards.map((a) => accountCard(a, now)).join("")}</section>`

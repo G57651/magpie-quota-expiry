@@ -27,6 +27,26 @@
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
 
+  const tr = (text, params) => {
+    try {
+      if (QE.i18n && typeof QE.i18n.t === "function") return QE.i18n.t(text, params)
+    } catch {
+      // i18n 失败时退回原文与占位符替换
+    }
+    if (params === null || params === undefined) return text
+    return String(text).replace(/\{(\w+)\}/g, (match, key) =>
+      Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match)
+  }
+
+  const langEn = () => {
+    try {
+      return !!(QE.i18n && typeof QE.i18n.lang === "function" && QE.i18n.lang() === "en")
+    } catch {
+      return false
+    }
+  }
+  const locale = () => (langEn() ? "en-US" : "zh-CN")
+
   // 所有来自数据的读数都按不可信处理：只认有限数字和字符串/日期
   const finite = (v) => typeof v === "number" && Number.isFinite(v)
   const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v)
@@ -76,6 +96,7 @@
   const unitLabel = (unit) => {
     const raw = scalar(unit).trim()
     if (!raw) return ""
+    if (langEn()) return raw
     return UNIT_NAMES[raw.toLowerCase()] || raw
   }
 
@@ -101,19 +122,31 @@
     return max
   }
 
+  // 与主页面 expiryGroupsOf 一致：有批次窗口时只取批次，避免汇总与批次重复计算。
+  const batchRow = (w) => w.aside === true && !!w.runsOutAt && !w.amount && !w.limit && !!w.display
+
   const expiringValueOf = (a, now) => {
-    // 同一到期时刻可能既有汇总窗口又有批次窗口，按时刻分组取最大值避免重复累加
-    const groups = new Map()
-    for (const w of windowsOf(a)) {
-      const at = toMs(w.runsOutAt)
-      if (!Number.isFinite(at) || at < now || at > now + EXPIRY_WINDOW_MS || !finite(w.runsOut)) continue
-      const prev = groups.get(at)
-      groups.set(at, prev === undefined ? w.runsOut : Math.max(prev, w.runsOut))
+    const all = windowsOf(a).filter((w) => w.runsOutAt)
+    const batches = all.filter(batchRow)
+    const aside = all.filter((w) => w.aside)
+    const rows = batches.length ? batches : aside.length ? aside : all
+    const future = rows
+      .map((w) => ({ at: toMs(w.runsOutAt), amount: w.runsOut, unit: w.unit }))
+      .filter((r) => Number.isFinite(r.at) && r.at >= now && r.at <= now + EXPIRY_WINDOW_MS)
+      .sort((x, y) => x.at - y.at)
+    const provider = isRecord(a) ? scalar(a.provider) : ""
+    // 与主页面一致，Trae CN/Global 最多只取最近到期的 3 条
+    const within = provider === "trae-cn" || provider === "trae-global" ? future.slice(0, 3) : future
+    // 不同单位的数值不能直接相加，按单位汇总后取最大单项作为排序指标。
+    const totals = new Map()
+    for (const r of within) {
+      if (!finite(r.amount)) continue
+      const unit = unitLabel(r.unit)
+      totals.set(unit, (totals.get(unit) || 0) + r.amount)
     }
-    if (!groups.size) return -1
-    let total = 0
-    for (const v of groups.values()) total += v
-    return total
+    let best = -Infinity
+    for (const total of totals.values()) best = Math.max(best, total)
+    return Number.isFinite(best) ? best : -1
   }
 
   const soonestOf = (a, now) => {
@@ -172,8 +205,8 @@
   const fmtAmount = (n) => {
     if (!finite(n)) return ""
     const v = Math.round(n * 100) / 100
-    if (Number.isInteger(v)) return v.toLocaleString("zh-CN")
-    return v.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    if (Number.isInteger(v)) return v.toLocaleString(locale())
+    return v.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   }
 
   // 按单位汇总后取金额最大的前 2 个单位；单位文本来自数据，必须转义
@@ -185,7 +218,7 @@
       return unit ? `${num} ${esc(unit)}` : num
     })
     let html = shown.join(" · ")
-    if (entries.length > 2) html += ` 等 ${entries.length} 种单位`
+    if (entries.length > 2) html += ` ${esc(tr("等 {n} 种单位", { n: entries.length }))}`
     return html
   }
 
@@ -209,17 +242,17 @@
       sums.set(unit, (sums.get(unit) || 0) + e.amount)
     }
     const value = count ? unitSummary(sums) : "—"
-    const note = count ? `${count} 个作废事件` : "没有即将作废的积分"
-    return tile("3 天内作废", value, note)
+    const note = count ? tr("{count} 个作废事件", { count }) : tr("没有即将作废的积分")
+    return tile(tr("3 天内作废"), value, note)
   }
 
   function failedTile(accounts) {
     let failed = 0
     for (const a of Array.isArray(accounts) ? accounts : []) {
-      if (isRecord(a) && a.error) failed += 1
+      if (isRecord(a) && !!a.error && String(a.error).trim() !== "") failed += 1
     }
-    const note = failed ? "可勾选“只看读取失败”查看" : "全部账号读取正常"
-    return tile("读取失败", String(failed), note)
+    const note = failed ? tr("可勾选“只看读取失败”查看") : tr("全部账号读取正常")
+    return tile(tr("读取失败"), String(failed), note)
   }
 
   function extraStats(accounts, events, now = Date.now()) {

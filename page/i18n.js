@@ -105,6 +105,12 @@
       "没有已知的重置、作废或套餐到期时间。": "No known reset, expiry or plan end times.",
       "已过": "ago",
       "已过期": "Expired",
+      "{d} 天 {h} 小时": "{d}d {h}h",
+      "{h} 小时 {m} 分": "{h}h {m}m",
+      "{m} 分 {s} 秒": "{m}m {s}s",
+      "{s} 秒": "{s}s",
+      "已过 {span}": "{span} ago",
+      "{span}后": "in {span}",
 
       // 账户与额度表
       "账号": "Account",
@@ -151,6 +157,13 @@
       "没有符合筛选条件的账户。": "No accounts match the filters.",
       "个账号读取失败：": "accounts failed to read: ",
       "可勾选“只看读取失败”查看。": "Select \"Only failed\" to see them.",
+      "上次读取失败：{error}。下面是上一次的读数。": "Last read failed: {error}. Showing the previous reading.",
+      "{n} 个账号读取失败：{brief}。可勾选“只看读取失败”查看。": "{n} accounts failed to read: {brief}. Select \"Only failed\" to see them.",
+      "数据已 {age}未更新（生成于 {gen}），插件宿主可能已停止；页面会自动重试。": "Data is {age} old (generated at {gen}); the plugin host may have stopped. The page retries automatically.",
+      "{n} 分钟": "{n} min",
+      "{n} 小时 {m} 分钟": "{n} h {m} min",
+      "{n} 天 {m} 小时": "{n} d {m} h",
+      "等 {n} 个": "and {n} more",
 
       // 额度节奏
       "消耗偏快": "Consuming fast",
@@ -159,11 +172,19 @@
       "时间进度": "Time progress",
       "厂商刻度": "Vendor marker",
       "免费额度": "Free quota",
+      "消耗偏快（比时间进度快 {n}%）": "Consuming fast ({n}% ahead of elapsed time)",
+      "消耗偏慢（比时间进度慢 {n}%）": "Consuming slow ({n}% behind elapsed time)",
+      "时间进度 {n}%": "Time progress {n}%",
+      "厂商刻度 {n}%": "Vendor marker {n}%",
 
       // 到期时间线
       "未来 14 天到期时间线": "Expiry timeline (next 14 days)",
+      "未来 {n} 天到期时间线": "Expiry timeline (next {n} days)",
       "清除日期筛选": "Clear date filter",
       "未来 14 天没有到期事件。": "No expiry events in the next 14 days.",
+      "未来 {n} 天没有到期事件。": "No expiry events in the next {n} days.",
+      "{date} {weekday}：重置 {reset} 次，作废 {expire} 次，套餐到期 {until} 次": "{date} {weekday}: {reset} resets, {expire} expiring, {until} plan ends",
+      "{date} {weekday}：重置 {reset} 次，作废 {expire} 次，套餐到期 {until} 次；作废 {amounts}": "{date} {weekday}: {reset} resets, {expire} expiring, {until} plan ends; {amounts} expiring",
       "周日": "Sun",
       "周一": "Mon",
       "周二": "Tue",
@@ -177,6 +198,8 @@
       "全部账号读取正常": "All accounts read OK",
       "没有即将作废的积分": "No credits expiring soon",
       "可勾选“只看读取失败”查看": "Select \"Only failed\" to see them.",
+      "{count} 个作废事件": "{count} expiring events",
+      "等 {n} 种单位": "and {n} more units",
 
       // 面板（功能 8）
       "没有可显示的到期事件": "No upcoming events",

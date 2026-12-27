@@ -75,10 +75,17 @@
     }
   }
 
+  // 孤立代理字符会让 encodeURIComponent 抛错，降级为空串避免中断整页渲染。
+  const encodePart = (x) => {
+    try {
+      return encodeURIComponent(String(x ?? ""))
+    } catch {
+      return ""
+    }
+  }
+
   const accountKey = (a) =>
-    [a?.provider, a?.user, a?.alias, a?.name, a?.from]
-      .map((x) => encodeURIComponent(String(x ?? "")))
-      .join("|")
+    [a?.provider, a?.user, a?.alias, a?.name, a?.from].map(encodePart).join("|")
 
   const isPinned = (a, ui) => {
     const pinned = Array.isArray(ui?.pinned) ? ui.pinned : []
@@ -255,6 +262,8 @@
     listen(lists, "click", (event) => {
       const button = findUp(event?.target, lists, (el) => !!el.getAttribute("data-action"))
       if (!button) return
+      // 列表操作会同步重渲染并替换按钮；阻止冒泡，避免 document 的“点击外部关闭”误收起面板。
+      if (event && typeof event.stopPropagation === "function") event.stopPropagation()
       const action = button.getAttribute("data-action") || ""
       const u = currentUi()
       if (action === "unhide-account") {

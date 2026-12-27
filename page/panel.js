@@ -81,11 +81,18 @@
     return a?.providerName || a?.name || PROVIDER_NAMES[a?.provider] || a?.provider || ""
   }
 
+  // 孤立代理字符会让 encodeURIComponent 抛错，降级为空串避免面板无法更新。
+  const encodePart = (x) => {
+    try {
+      return encodeURIComponent(String(x ?? ""))
+    } catch {
+      return ""
+    }
+  }
+
   // 与契约一致的账号 key，只用于去重
   function accountKey(a) {
-    return [a?.provider, a?.user, a?.alias, a?.name, a?.from]
-      .map((x) => encodeURIComponent(String(x ?? "")))
-      .join("|")
+    return [a?.provider, a?.user, a?.alias, a?.name, a?.from].map(encodePart).join("|")
   }
 
   function unitLabel(unit) {
@@ -152,6 +159,11 @@
     return lang() === "en" ? `${num}${tail} left` : `剩 ${num}${tail}`
   }
 
+  // 一个批次就是一份积分包：数量放在 display 里，没有总量的百分比。
+  function batchRow(w) {
+    return w.aside === true && !!w.runsOutAt && !w.amount && !w.limit && !!w.display
+  }
+
   // 从所有账户的窗口收集到期事件：积分作废、重置、套餐到期
   function collectEvents(accounts, now = Date.now()) {
     const out = []
@@ -182,18 +194,28 @@
         if (Number.isFinite(reset)) {
           push({ at: reset, type: "reset", who, provider, win, amount: null, unit: "" })
         }
-        const expire = timeOf(w.runsOutAt)
-        if (Number.isFinite(expire) && expire >= now && expire <= now + SOON_MS) {
-          push({
-            at: expire,
-            type: "expire",
-            who,
-            provider,
-            win,
-            amount: Number.isFinite(w.runsOut) ? w.runsOut : null,
-            unit: typeof w.unit === "string" ? w.unit : "",
-          })
-        }
+      }
+      // 与主页面一致：有批次窗口时只列批次，避免汇总窗口与批次把同一批积分说两遍。
+      const withExpiry = windows.filter((w) => w && typeof w === "object" && w.runsOutAt)
+      const batches = withExpiry.filter(batchRow)
+      const aside = withExpiry.filter((w) => w.aside)
+      const rows = batches.length ? batches : aside.length ? aside : withExpiry
+      const future = rows
+        .map((w) => ({ w, at: timeOf(w.runsOutAt) }))
+        .filter(({ at }) => Number.isFinite(at) && at >= now && at <= now + SOON_MS)
+        .sort((x, y) => x.at - y.at)
+      // Trae 客户端只列最近到期的 3 个积分包，这里在 3 天范围内同样最多保留 3 条。
+      const within = a.provider === "trae-cn" || a.provider === "trae-global" ? future.slice(0, 3) : future
+      for (const { w, at } of within) {
+        push({
+          at,
+          type: "expire",
+          who,
+          provider,
+          win: w.name ? windowLabel(w.name, a.provider) : "",
+          amount: Number.isFinite(w.runsOut) ? w.runsOut : null,
+          unit: typeof w.unit === "string" ? w.unit : "",
+        })
       }
     }
     out.sort((x, y) => x.at - y.at)

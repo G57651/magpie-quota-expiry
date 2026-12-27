@@ -5,22 +5,41 @@
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
 
+  const tr = (text, params) => {
+    try {
+      if (QE.i18n && typeof QE.i18n.t === "function") return QE.i18n.t(text, params)
+    } catch {
+      // i18n 失败时退回原文与占位符替换
+    }
+    if (params === null || params === undefined) return text
+    return String(text).replace(/\{(\w+)\}/g, (match, key) =>
+      Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match)
+  }
+
+  const langEn = () => {
+    try {
+      return !!(QE.i18n && typeof QE.i18n.lang === "function" && QE.i18n.lang() === "en")
+    } catch {
+      return false
+    }
+  }
+
   const pad = (n) => String(n).padStart(2, "0")
 
-  // 中文时长：分钟级至少显示 1 分钟，避免出现“0 分钟”。
+  // 时长：分钟级至少显示 1 分钟，避免出现“0 分钟”。
   const formatAge = (ms) => {
     const n = Number(ms)
     const total = Number.isFinite(n) && n > 0 ? n : 0
     const minutes = Math.floor(total / 60_000)
-    if (minutes < 60) return `${Math.max(1, minutes)} 分钟`
+    if (minutes < 60) return tr("{n} 分钟", { n: Math.max(1, minutes) })
     const hours = Math.floor(total / 3_600_000)
     if (hours < 48) {
       const rest = Math.floor((total % 3_600_000) / 60_000)
-      return `${hours} 小时 ${rest} 分钟`
+      return tr("{n} 小时 {m} 分钟", { n: hours, m: rest })
     }
     const days = Math.floor(total / 86_400_000)
     const restHours = Math.floor((total % 86_400_000) / 3_600_000)
-    return `${days} 天 ${restHours} 小时`
+    return tr("{n} 天 {m} 小时", { n: days, m: restHours })
   }
 
   const validRaw = (value) =>
@@ -45,7 +64,7 @@
     return { stale: ageMs > limit, ageMs, ageText: formatAge(ageMs), generatedText }
   }
 
-  // a.error 非空（含空白字符串）才算读取失败。
+  // a.error 去掉空白后仍非空才算读取失败。
   const hasError = (a) => !!a?.error && String(a.error).trim() !== ""
 
   const failedAccounts = (accounts) =>
@@ -55,7 +74,7 @@
 
   const pick = (value) => (value === null || value === undefined ? "" : String(value).trim())
 
-  const accountName = (a) => pick(a?.alias) || pick(a?.user) || pick(a?.name) || pick(a?.provider) || "账号"
+  const accountName = (a) => pick(a?.alias) || pick(a?.user) || pick(a?.name) || pick(a?.provider) || tr("账号")
 
   // 失败账号简称：最多 max 个名字，超出时标注总数。
   const formatFailedBrief = (accounts, max = 3) => {
@@ -63,8 +82,8 @@
     if (!failed.length) return ""
     const n = Number(max)
     const limit = Number.isFinite(n) ? Math.max(1, Math.floor(n)) : 3
-    const names = failed.slice(0, limit).map(accountName).join("、")
-    return failed.length > limit ? `${names} 等 ${failed.length} 个` : names
+    const names = failed.slice(0, limit).map(accountName).join(langEn() ? ", " : "、")
+    return failed.length > limit ? `${names} ${tr("等 {n} 个", { n: failed.length })}` : names
   }
 
   const banners = ({ data, accounts, now = Date.now(), generatedText = "" } = {}) => {
@@ -77,19 +96,22 @@
 
     const error = data?.error
     if (error !== null && error !== undefined && String(error).trim() !== "") {
-      out.push(`<div class="banner banner-error">上次读取失败：${esc(error)}。下面是上一次的读数。</div>`)
+      const text = tr("上次读取失败：{error}。下面是上一次的读数。", { error })
+      out.push(`<div class="banner banner-error">${esc(text)}</div>`)
     }
 
     const n = failedCount(list)
     if (n > 0) {
       const brief = formatFailedBrief(list)
-      out.push(`<div class="banner banner-failed">${n} 个账号读取失败：${esc(brief)}。可勾选“只看读取失败”查看。</div>`)
+      const text = tr("{n} 个账号读取失败：{brief}。可勾选“只看读取失败”查看。", { n, brief })
+      out.push(`<div class="banner banner-failed">${esc(text)}</div>`)
     }
 
     const info = staleInfo(data, now)
     if (info.stale) {
       const gen = generatedText ? String(generatedText) : info.generatedText
-      out.push(`<div class="banner banner-stale">数据已 ${esc(info.ageText)}未更新（生成于 ${esc(gen)}），插件宿主可能已停止；页面会自动重试。</div>`)
+      const text = tr("数据已 {age}未更新（生成于 {gen}），插件宿主可能已停止；页面会自动重试。", { age: info.ageText, gen })
+      out.push(`<div class="banner banner-stale">${esc(text)}</div>`)
     }
 
     return out.join("")

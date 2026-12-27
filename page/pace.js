@@ -4,6 +4,17 @@
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
 
+  const tr = (text, params) => {
+    try {
+      if (QE.i18n && typeof QE.i18n.t === "function") return QE.i18n.t(text, params)
+    } catch {
+      // i18n 失败时退回原文与占位符替换
+    }
+    if (params === null || params === undefined) return text
+    return String(text).replace(/\{(\w+)\}/g, (match, key) =>
+      Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match)
+  }
+
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
 
   // 已用百分比：优先用插件算好的 used，没有时退回 amount / limit
@@ -37,10 +48,10 @@
     const diff = used - timePct
     const status = diff >= 15 ? "fast" : diff <= -15 ? "slow" : "even"
     const text = status === "fast"
-      ? `消耗偏快（比时间进度快 ${Math.round(diff)}%）`
+      ? tr("消耗偏快（比时间进度快 {n}%）", { n: Math.round(diff) })
       : status === "slow"
-        ? `消耗偏慢（比时间进度慢 ${Math.round(Math.abs(diff))}%）`
-        : "与时间进度相当"
+        ? tr("消耗偏慢（比时间进度慢 {n}%）", { n: Math.round(Math.abs(diff)) })
+        : tr("与时间进度相当")
     return { available: true, timePct, diff, status, text }
   }
 
@@ -52,11 +63,13 @@
     const pace = info(w, now)
     if (pace.available) {
       const pct = fmtPct(pace.timePct)
-      out.push(`<span class="meter-mark time-mark" style="left:${pct}%" title="时间进度 ${Math.round(pace.timePct)}%"></span>`)
+      const title = tr("时间进度 {n}%", { n: Math.round(pace.timePct) })
+      out.push(`<span class="meter-mark time-mark" style="left:${pct}%" title="${esc(title)}"></span>`)
     }
     if (Number.isFinite(w.marker) && w.marker >= 0 && w.marker <= 100) {
       const pct = fmtPct(w.marker)
-      out.push(`<span class="meter-mark vendor-mark" style="left:${pct}%" title="厂商刻度 ${pct}%"></span>`)
+      const title = tr("厂商刻度 {n}%", { n: pct })
+      out.push(`<span class="meter-mark vendor-mark" style="left:${pct}%" title="${esc(title)}"></span>`)
     }
     return out.join("")
   }
@@ -68,7 +81,7 @@
     if (pace.available) {
       out.push(`<span class="pace-note pace-${pace.status}">${esc(pace.text)}</span>`)
     }
-    if (w.free === true) out.push(`<span class="free-badge">免费额度</span>`)
+    if (w.free === true) out.push(`<span class="free-badge">${esc(tr("免费额度"))}</span>`)
     return out.join("")
   }
 

@@ -140,7 +140,7 @@ function iso(v) {
     return Number.isNaN(t) ? null : v.toISOString()
   }
   if (typeof v === "number") {
-    if (!Number.isFinite(v)) return null
+    if (!Number.isFinite(v) || v === 0) return null
     const ms = Math.abs(v) < 1e12 ? v * 1000 : v
     const d = new Date(ms)
     return Number.isNaN(d.getTime()) ? null : d.toISOString()
@@ -151,7 +151,7 @@ function iso(v) {
     // 纯数字字符串按秒/毫秒时间戳处理；否则按 ISO 等日期字符串解析。
     if (/^-?\d+(?:\.\d+)?$/.test(text)) {
       const n = Number(text)
-      if (!Number.isFinite(n)) return null
+      if (!Number.isFinite(n) || n === 0) return null
       const ms = Math.abs(n) < 1e12 ? n * 1000 : n
       const d = new Date(ms)
       return Number.isNaN(d.getTime()) ? null : d.toISOString()

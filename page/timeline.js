@@ -17,6 +17,26 @@
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
 
+  const tr = (text, params) => {
+    try {
+      if (QE.i18n && typeof QE.i18n.t === "function") return QE.i18n.t(text, params)
+    } catch {
+      // i18n 失败时退回原文与占位符替换
+    }
+    if (params === null || params === undefined) return text
+    return String(text).replace(/\{(\w+)\}/g, (match, key) =>
+      Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match)
+  }
+
+  const langEn = () => {
+    try {
+      return !!(QE.i18n && typeof QE.i18n.lang === "function" && QE.i18n.lang() === "en")
+    } catch {
+      return false
+    }
+  }
+  const locale = () => (langEn() ? "en-US" : "zh-CN")
+
   const pad2 = (n) => String(n).padStart(2, "0")
 
   const toTime = (value) => {
@@ -51,7 +71,7 @@
     const rounded = Math.abs(n - Math.round(n)) < 1e-9 ? Math.round(n) : n
     const integer = Number.isInteger(rounded)
     try {
-      return rounded.toLocaleString("zh-CN", {
+      return rounded.toLocaleString(locale(), {
         minimumFractionDigits: integer ? 0 : 2,
         maximumFractionDigits: integer ? 0 : 2,
       })
@@ -63,6 +83,7 @@
   const unitLabel = (unit) => {
     const raw = String(unit ?? "").trim()
     if (!raw) return ""
+    if (langEn()) return raw
     return UNIT_NAMES[raw.toLowerCase()] || raw
   }
 
@@ -172,9 +193,20 @@
         segHTML("until", day.counts.until, day.total),
       ].join("")
       const amounts = amountsText(day.amounts)
-      const title = `${day.day} ${day.weekday}：重置 ${day.counts.reset} 次，作废 ${day.counts.expire} 次，套餐到期 ${day.counts.until} 次${amounts ? `；作废 ${amounts}` : ""}`
+      const weekday = tr(day.weekday)
+      const counts = {
+        date: day.day,
+        weekday,
+        reset: day.counts.reset,
+        expire: day.counts.expire,
+        until: day.counts.until,
+        amounts,
+      }
+      const title = amounts
+        ? tr("{date} {weekday}：重置 {reset} 次，作废 {expire} 次，套餐到期 {until} 次；作废 {amounts}", counts)
+        : tr("{date} {weekday}：重置 {reset} 次，作废 {expire} 次，套餐到期 {until} 次", counts)
       return `<button type="button" class="tl-day${active ? " active" : ""}" data-day="${esc(day.day)}" aria-pressed="${active ? "true" : "false"}" title="${esc(title)}">
-        <span class="tl-weekday">${esc(day.weekday)}</span>
+        <span class="tl-weekday">${esc(weekday)}</span>
         <span class="tl-date">${esc(day.label)}</span>
         <span class="tl-bar-wrap" aria-hidden="true"><span class="tl-bar" style="height:${pct.toFixed(2)}%">${segs}</span></span>
         <span class="tl-count">${day.total}</span>
@@ -182,12 +214,12 @@
       </button>`
     }).join("")
 
-    const heading = `未来 ${dayCount} 天到期时间线`
+    const heading = tr("未来 {n} 天到期时间线", { n: dayCount })
     const clear = selectedDay
-      ? `<button class="link" type="button" data-action="clear-timeline-day">清除日期筛选</button>`
+      ? `<button class="link" type="button" data-action="clear-timeline-day">${esc(tr("清除日期筛选"))}</button>`
       : ""
     const emptyHTML = empty
-      ? `<p class="muted timeline-empty">未来 ${dayCount} 天没有到期事件。</p>`
+      ? `<p class="muted timeline-empty">${esc(tr("未来 {n} 天没有到期事件。", { n: dayCount }))}</p>`
       : ""
 
     return `<section class="timeline">
