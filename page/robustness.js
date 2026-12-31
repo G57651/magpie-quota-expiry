@@ -64,7 +64,7 @@
     return { stale: ageMs > limit, ageMs, ageText: formatAge(ageMs), generatedText }
   }
 
-  // 无额度窗口且没有账号/认证/接口错误时隐藏，不当作读取失败。
+  // 只有登录失效等账号问题才算读取失败；无额度窗口且非账号失效的账户隐藏。
   const hasError = (a) => (QE.accountState ? QE.accountState.isRealFailure(a) : !!a?.error && String(a.error).trim() !== "")
 
   const failedAccounts = (accounts) =>

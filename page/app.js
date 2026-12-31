@@ -537,9 +537,12 @@ function accountCard(a, now = Date.now()) {
     !(batchRow(w) && (BATCH_PROVIDERS.has(a.provider) || shown.has(`${w.runsOutAt}\n${w.runsOut}`))))
   // 只有下方实际渲染了到期明细时才引用“见下方明细”。
   const batchesListed = !!groups && windows.some((w) => !batchRow(w)) && (a.windows || []).some(batchRow)
-  const rows = windows.map((w) => windowRow(w, a.provider, batchesListed && !batchRow(w), now)).join("") ||
-    `<tr><td colspan="5" class="muted">这个账号没有给出额度窗口</td></tr>`
-  const error = a.error ? `<tr><td colspan="5" class="muted">${esc(tr("读取失败："))}${esc(a.error)}</td></tr>` : ""
+  const failed = hasError(a)
+  const rows = windows.map((w) => windowRow(w, a.provider, batchesListed && !batchRow(w), now)).join("")
+  const placeholder = rows || failed
+    ? ""
+    : `<tr><td colspan="5" class="muted">这个账号没有给出额度窗口</td></tr>`
+  const error = failed ? `<tr><td colspan="5" class="muted">${esc(tr("读取失败："))}${esc(a.error)}</td></tr>` : ""
   const expiring = groups ? expiryTable(groups) : ""
   const key = accountKey(a)
   const pinned = isPinned(a)
@@ -557,7 +560,7 @@ function accountCard(a, now = Date.now()) {
     <div class="table-wrap">
       <table class="windows">
         <thead><tr><th>窗口</th><th>已用</th><th>重置</th><th>积分作废</th><th>余额</th></tr></thead>
-        <tbody>${rows}${error}</tbody>
+        <tbody>${rows}${placeholder}${error}</tbody>
       </table>
     </div>
     ${expiring}
