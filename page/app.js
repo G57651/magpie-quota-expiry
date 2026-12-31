@@ -247,7 +247,7 @@ const accountKey = (a) => (settings ? settings.accountKey(a) : [a?.provider, a?.
 const isHidden = (a) => (settings ? settings.isHidden(a, ui) : ui.hidden.includes(accountKey(a)) || ui.hiddenProviders.includes(a?.provider))
 const isPinned = (a) => (settings ? settings.isPinned(a, ui) : ui.pinned.includes(accountKey(a)))
 
-const hasError = (a) => !!a?.error && String(a.error).trim() !== ""
+const hasError = (a) => (QE.accountState ? QE.accountState.isRealFailure(a) : !!a?.error && String(a.error).trim() !== "")
 
 // 优先 used；厂商只给 amount/limit 时按比例折算已用百分比。
 function usedPercentOf(w) {
@@ -687,8 +687,9 @@ function render() {
 
   waitAttempts = 0
   const now = Date.now()
-  const visible = accounts.filter((a) => !isHidden(a))
-  const hiddenCount = accounts.length - visible.length
+  const active = QE.accountState ? QE.accountState.visibleAccounts(accounts) : accounts
+  const visible = active.filter((a) => !isHidden(a))
+  const hiddenCount = active.length - visible.length
   sub.textContent = hiddenCount
     ? tr("更新于 {when} · {n} 个账户（已隐藏 {hidden} 个）", { when: generated, n: visible.length, hidden: hiddenCount })
     : tr("更新于 {when} · {n} 个账户", { when: generated, n: visible.length })
@@ -717,7 +718,7 @@ function render() {
     }
     resultCount.textContent = text
   }
-  if (settingsLists && settings?.renderLists) settingsLists.innerHTML = settings.renderLists(accounts, ui)
+  if (settingsLists && settings?.renderLists) settingsLists.innerHTML = settings.renderLists(active, ui)
 
   const upcoming = events.filter((e) => time(e.at) >= now - FUTURE_WINDOW_MS)
   const shownSet = new Set(shown)
@@ -921,7 +922,10 @@ if (app) app.addEventListener("click", onAppClick)
 if (settings?.init) {
   settings.init({
     getUi: () => ui,
-    getAccounts: () => (lastData && Array.isArray(lastData.accounts) ? lastData.accounts : []),
+    getAccounts: () => {
+      const accounts = lastData && Array.isArray(lastData.accounts) ? lastData.accounts : []
+      return QE.accountState ? QE.accountState.visibleAccounts(accounts) : accounts
+    },
     updateUi: (patch) => updateUi(patch),
   })
 }

@@ -249,7 +249,8 @@
   function failedTile(accounts) {
     let failed = 0
     for (const a of Array.isArray(accounts) ? accounts : []) {
-      if (isRecord(a) && !!a.error && String(a.error).trim() !== "") failed += 1
+      if (isRecord(a) && !QE.accountState?.isHiddenNoWindow?.(a) &&
+        (QE.accountState ? QE.accountState.isRealFailure(a) : !!a.error && String(a.error).trim() !== "")) failed += 1
     }
     const note = failed ? tr("可勾选“只看读取失败”查看") : tr("全部账号读取正常")
     return tile(tr("读取失败"), String(failed), note)

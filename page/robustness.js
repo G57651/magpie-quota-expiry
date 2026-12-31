@@ -64,11 +64,11 @@
     return { stale: ageMs > limit, ageMs, ageText: formatAge(ageMs), generatedText }
   }
 
-  // a.error 去掉空白后仍非空才算读取失败。
-  const hasError = (a) => !!a?.error && String(a.error).trim() !== ""
+  // 无额度窗口且没有账号/认证/接口错误时隐藏，不当作读取失败。
+  const hasError = (a) => (QE.accountState ? QE.accountState.isRealFailure(a) : !!a?.error && String(a.error).trim() !== "")
 
   const failedAccounts = (accounts) =>
-    Array.isArray(accounts) ? accounts.filter((a) => a && typeof a === "object" && hasError(a)) : []
+    Array.isArray(accounts) ? accounts.filter((a) => a && typeof a === "object" && !QE.accountState?.isHiddenNoWindow?.(a) && hasError(a)) : []
 
   const failedCount = (accounts) => failedAccounts(accounts).length
 
@@ -123,5 +123,5 @@
     return Math.min(2000 * 2 ** a, 30_000)
   }
 
-  QE.robustness = { formatAge, staleInfo, failedCount, formatFailedBrief, banners, retryDelay }
+  QE.robustness = { formatAge, staleInfo, failedAccounts, failedCount, formatFailedBrief, banners, retryDelay }
 })()

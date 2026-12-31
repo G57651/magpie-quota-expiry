@@ -258,7 +258,8 @@
         root.innerHTML = emptyHTML(`${esc(t("正在等待额度数据"))}<small>${esc(t("插件宿主启动后会写入 page/data.js。"))}</small>`)
         return
       }
-      const accounts = Array.isArray(data.accounts) ? data.accounts : null
+      const rawAccounts = Array.isArray(data.accounts) ? data.accounts : null
+      const accounts = rawAccounts && QE.accountState ? QE.accountState.visibleAccounts(rawAccounts) : rawAccounts
       const error = data.error ? String(data.error) : ""
       if (!accounts) {
         const detail = error || t("没能从网关读到额度。")

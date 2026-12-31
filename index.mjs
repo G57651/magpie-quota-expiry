@@ -212,6 +212,8 @@ function slimQuota(q, now = Date.now()) {
     until: iso(q?.until),
     renew: str(q?.renew),
     error: str(q?.error || q?.readError),
+    signIn: str(q?.signIn),
+    status: str(q?.status),
     windows: Array.isArray(q?.windows) ? q.windows.map((w) => slimWindow(w, now)) : [],
   }
 }
